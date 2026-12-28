@@ -192,7 +192,8 @@
 
     async function handleLogin() {
       const name = document.getElementById("login-name").value.trim() || "Mehmon";
-      const code = document.getElementById("login-code").value.trim().toUpperCase();
+      const rawCode = document.getElementById("login-code").value.trim();
+      const code = rawCode.toUpperCase();
       const err = document.getElementById("login-error");
       const btn = document.getElementById("login-btn");
 
@@ -203,15 +204,20 @@
         await window.cloudLoad();
       }
 
+      let isAdmin = false;
+      if (name.includes("@") && window.adminLogin) {
+        isAdmin = await window.adminLogin(name, rawCode);
+      }
+
       btn.disabled = false;
       btn.textContent = "Kirish";
 
-      if (code === "ADMIN2026") {
-        currentUser = { name, code, isAdmin: true };
+      if (isAdmin) {
+        currentUser = { name: "Admin", code: "ADMIN", isAdmin: true };
       } else if (window.db.codes.includes(code)) {
         currentUser = { name, code, isAdmin: false };
       } else {
-        err.textContent = "Kirish kodi noto'g'ri! Qayta urinib ko'ring.";
+        err.textContent = "Kirish ma'lumotlari noto'g'ri! Qayta urinib ko'ring.";
         err.classList.remove("hidden");
         return;
       }
