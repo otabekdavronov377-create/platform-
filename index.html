@@ -16,13 +16,13 @@
 
       <div class="space-y-4">
         <div>
-          <label class="block text-xs text-slate-400 mb-1">Ism-familiyangiz</label>
+          <label class="block text-xs text-slate-400 mb-1">Ism-familiyangiz (Admin uchun email)</label>
           <input id="login-name" type="text" placeholder="Masalan: Ali Valiyev"
             class="w-full px-3 py-2.5 rounded-lg bg-slate-800 border border-slate-700 focus:outline-none focus:border-blue-500" />
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">Kirish kodi</label>
-        <input id="login-code" type="password" placeholder="Kod..."
+          <label class="block text-xs text-slate-400 mb-1">Kirish kodi / Parol</label>
+          <input id="login-code" type="password" placeholder="Kod..."
             class="w-full px-3 py-2.5 rounded-lg bg-slate-800 border border-slate-700 focus:outline-none focus:border-blue-500" />
         </div>
         <div id="login-error" class="text-red-400 text-sm hidden"></div>
@@ -32,7 +32,8 @@
         </button>
       </div>
     </div>
- </div>
+  </div>
+
   <!-- 2. ASOSIY PLATFORMA -->
   <div id="app-screen" class="hidden max-w-4xl mx-auto p-4 md:p-8">
     <header class="flex flex-wrap justify-between items-center gap-4 mb-6 border-b border-slate-800 pb-4">
@@ -75,7 +76,7 @@
     import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
-     apiKey: "AIzaSyARV6WFC2Z97aw4FCPqbuq9ooLNeraM-Z4",
+      apiKey: "AIzaSyARV6WFC2Z97aw4FCPqbuq9ooLNeraM-Z4",
       authDomain: "my-edu-platform-2eac3.firebaseapp.com",
       projectId: "my-edu-platform-2eac3",
       storageBucket: "my-edu-platform-2eac3.firebasestorage.app",
@@ -90,17 +91,16 @@
     const auth = getAuth(app);
 
     window.adminLogin = async function (email, password) {
-   try {
-    await signInWithEmailAndPassword(auth, email, password);
-    return true;
-   } catch (err) {
-    console.error("Kirish xatosi:", err.code);
-    return false;
-    }
-  };
+      try {
+        await signInWithEmailAndPassword(auth, email, password);
+        return true;
+      } catch (err) {
+        console.error("Kirish xatosi:", err.code);
+        return false;
+      }
+    };
 
     window.cloudLoad = async function () {
-      const statusEl = document.getElementById("sync-status");
       const badgeEl = document.getElementById("live-badge");
       try {
         const snap = await getDoc(dbRef);
@@ -110,11 +110,9 @@
         } else {
           await setDoc(dbRef, window.db);
         }
-        if (statusEl) statusEl.textContent = "Baza: Firebase Firestore ulangan ✅";
         if (badgeEl) badgeEl.textContent = "Bulut: ulangan ✅";
       } catch (err) {
         console.error("Firebase yuklash xatosi:", err);
-        if (statusEl) statusEl.textContent = "Baza: lokal rejim (Firestore yoqilmagan bo'lishi mumkin)";
         if (badgeEl) badgeEl.textContent = "Bulut: lokal";
       }
     };
@@ -140,7 +138,8 @@
         {
           title: "1-dars: Present Simple (Oddiy hozirgi zamon)",
           text: "Present Simple odatiy harakatlar, kundalik tartib va umumiy haqiqatlarni ifodalash uchun ishlatiladi.",
-          note: "Izoh: 3-shaxs birlikda (he, she, it) fe'l oxiriga -s yoki -es qo'shiladi."
+          note: "Izoh: 3-shaxs birlikda (he, she, it) fe'l oxiriga -s yoki -es qo'shiladi.",
+          isHtml: false
         }
       ],
       quizzes: [
@@ -149,21 +148,42 @@
           options: ["go", "goes", "going", "gone"],
           correctIndex: 1,
           explanation: "'She' 3-shaxs birlik bo'lgani uchun 'go' fe'liga '-es' qo'shilib, 'goes' bo'ladi."
-        },
-        {
-          question: "They ___ football every Sunday.",
-          options: ["plays", "playing", "play", "played"],
-          correctIndex: 2,
-          explanation: "'They' ko'plik shaklida bo'lgani uchun fe'lga -s qo'shilmaydi."
         }
       ],
       exercises: [
         { prompt: "Bo'sh joyni to'ldiring: I ___ (study) English every morning.", answer: "study" }
       ],
       vocab: [
-        { word: "Habit", translation: "Odat", example: "Reading is a good habit." },
-        { word: "Improve", translation: "Yaxshilamoq", example: "Practice helps you improve." },
-        { word: "Daily", translation: "Kundalik", example: "My daily routine starts at 7 AM." }
+        {
+          id: "w_1",
+          unit: "Unit 1: Habits",
+          word: "Habit",
+          pos: "noun",
+          register: "neutral",
+          definition: "something that you do often and regularly",
+          translation: "Odat",
+          example: "Reading is a good habit.",
+          examples: ["Reading is a good habit."],
+          synonyms: ["routine", "custom"],
+          antonyms: ["impulse"],
+          collocations: ["good habit", "break a habit"],
+          tip: "Kundalik takrorlanadigan ish."
+        },
+        {
+          id: "w_2",
+          unit: "Unit 1: Habits",
+          word: "Improve",
+          pos: "verb",
+          register: "neutral",
+          definition: "to become better than before",
+          translation: "Yaxshilamoq",
+          example: "Practice helps you improve.",
+          examples: ["Practice helps you improve."],
+          synonyms: ["enhance", "develop"],
+          antonyms: ["worsen"],
+          collocations: ["improve skills", "greatly improve"],
+          tip: "Natijani oshirish ma'nosida."
+        }
       ],
       results: []
     };
@@ -171,14 +191,21 @@
     window.DEFAULT_DB = DEFAULT_DB;
 
     function loadDB() {
-      const saved = localStorage.getItem("edu_platform_db_v1");
-      if (saved) return Object.assign({}, DEFAULT_DB, JSON.parse(saved));
-      localStorage.setItem("edu_platform_db_v1", JSON.stringify(DEFAULT_DB));
+      try {
+        const saved = localStorage.getItem("edu_platform_db_v1");
+        if (saved) return Object.assign({}, DEFAULT_DB, JSON.parse(saved));
+      } catch (e) {
+        console.warn("localStorage o'qishda xato:", e);
+      }
       return JSON.parse(JSON.stringify(DEFAULT_DB));
     }
 
     function saveDB() {
-      localStorage.setItem("edu_platform_db_v1", JSON.stringify(window.db));
+      try {
+        localStorage.setItem("edu_platform_db_v1", JSON.stringify(window.db));
+      } catch (e) {
+        alert("Saqlashda hajm limiti oshib ketdi (Firestore 1 MB limit).");
+      }
       if (window.cloudSave) {
         window.cloudSave();
       }
@@ -189,6 +216,7 @@
     let quizActive = false;
     let quizViolations = 0;
     let quizAnswers = {};
+    let uploadedLessonIsHtml = false;
 
     async function handleLogin() {
       const name = document.getElementById("login-name").value.trim() || "Mehmon";
@@ -214,7 +242,7 @@
 
       if (isAdmin) {
         currentUser = { name: "Admin", code: "ADMIN", isAdmin: true };
-      } else if (window.db.codes.includes(code)) {
+      } else if ((window.db.codes || []).includes(code)) {
         currentUser = { name, code, isAdmin: false };
       } else {
         err.textContent = "Kirish ma'lumotlari noto'g'ri! Qayta urinib ko'ring.";
@@ -279,13 +307,14 @@
           <div class="mb-4 p-4 rounded-xl bg-slate-800/70 border border-slate-700">
             <h3 class="font-semibold text-lg mb-2 text-white">${l.title}</h3>
             ${l.isHtml
-              ? `<div class="prose prose-invert max-w-none mb-3 overflow-x-auto">${l.text}</div>`
+              ? `<div class="max-w-none mb-3 overflow-x-auto">${l.text}</div>`
               : `<p class="text-slate-300 leading-relaxed mb-3 whitespace-pre-line">${l.text}</p>`
             }
             ${l.note ? `<div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-sm whitespace-pre-line">${l.note}</div>` : ""}
           </div>
         `).join("") : `<p class="text-slate-400">Hali darslar qo'shilmagan.</p>`);
     }
+
     function renderQuiz(el) {
       if (!quizActive) {
         el.innerHTML = `
@@ -388,306 +417,301 @@
       const val = document.getElementById(`ex-in-${i}`).value.trim().toLowerCase();
       const ans = window.db.exercises[i].answer.trim().toLowerCase();
       const res = document.getElementById(`ex-res-${i}`);
-      if (val === ans) {
-        res.innerHTML = `<span class="text-emerald-400">✅ To'g'ri!</span>`;
-      } else {
-        res.innerHTML = `<span class="text-red-400">❌ Xato. To'g'ri javob: ${window.db.exercises[i].answer}</span>`;
-      }
+      res.innerHTML = val === ans
+        ? `<span class="text-emerald-400">✅ To'g'ri!</span>`
+        : `<span class="text-red-400">❌ Xato. To'g'ri javob: ${window.db.exercises[i].answer}</span>`;
     }
 
-   const VOCAB_PASS_PERCENT = 80;
-const AI_PROXY_URL = ""; // Masalan: "https://sizning-worker.workers.dev/ai" (bo'sh tursa lokal izoh ishlaydi)
+    // --- LUG'AT + UNIT QULFI + OVOZ + MINI-O'YIN + AI ---
+    const VOCAB_PASS_PERCENT = 80;
+    const AI_PROXY_URL = "";
 
-function speakWord(text, lang = "en-US") {
-  if (!("speechSynthesis" in window) || !text) return;
-  window.speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = lang;
-  utter.rate = 0.95;
-  window.speechSynthesis.speak(utter);
-}
+    function speakWord(text, lang = "en-US") {
+      if (!("speechSynthesis" in window) || !text) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = lang;
+      utter.rate = 0.95;
+      window.speechSynthesis.speak(utter);
+    }
 
-function getUnitProgress() {
-  return JSON.parse(localStorage.getItem("edu_unit_progress_v1") || "{}");
-}
+    function getUnitProgress() {
+      return JSON.parse(localStorage.getItem("edu_unit_progress_v1") || "{}");
+    }
 
-function saveUnitProgress(data) {
-  localStorage.setItem("edu_unit_progress_v1", JSON.stringify(data));
-}
+    function saveUnitProgress(data) {
+      localStorage.setItem("edu_unit_progress_v1", JSON.stringify(data));
+    }
 
-function getVocabUnits() {
-  const list = (window.db?.vocab || []).map((v, i) => ({
-    id: v.id || `w_${i}`,
-    unit: (v.unit || v.topic || "Unit 1: Asosiy lug'at").trim(),
-    word: v.word || "",
-    pos: v.pos || "word",
-    register: v.register || "neutral",
-    definition: v.definition || "",
-    translation: v.translation || "",
-    example: v.example || (Array.isArray(v.examples) ? v.examples[0] : "") || "",
-    synonyms: Array.isArray(v.synonyms) ? v.synonyms : [],
-    antonyms: Array.isArray(v.antonyms) ? v.antonyms : [],
-    collocations: Array.isArray(v.collocations) ? v.collocations : [],
-    tip: v.tip || v.note || "",
-    imageUrl: v.imageUrl || ""
-  }));
+    function getVocabUnits() {
+      const list = (window.db?.vocab || []).map((v, i) => ({
+        id: v.id || `w_${i}`,
+        unit: (v.unit || v.topic || "Unit 1: Asosiy lug'at").trim(),
+        word: v.word || "",
+        pos: v.pos || "word",
+        register: v.register || "neutral",
+        definition: v.definition || "",
+        translation: v.translation || "",
+        example: v.example || (Array.isArray(v.examples) ? v.examples[0] : "") || "",
+        synonyms: Array.isArray(v.synonyms) ? v.synonyms : [],
+        antonyms: Array.isArray(v.antonyms) ? v.antonyms : [],
+        collocations: Array.isArray(v.collocations) ? v.collocations : [],
+        tip: v.tip || v.note || "",
+        imageUrl: v.imageUrl || ""
+      }));
 
-  const map = new Map();
-  list.forEach(item => {
-    if (!map.has(item.unit)) map.set(item.unit, []);
-    map.get(item.unit).push(item);
-  });
-  return Array.from(map.entries());
-}
+      const map = new Map();
+      list.forEach(item => {
+        if (!map.has(item.unit)) map.set(item.unit, []);
+        map.get(item.unit).push(item);
+      });
+      return Array.from(map.entries());
+    }
 
-let vocabState = null;
+    let vocabState = null;
 
-function renderVocab(container) {
-  const units = getVocabUnits();
-  if (!units.length) {
-    container.innerHTML = `<h2 class="text-xl font-bold mb-3">Lug'atlar</h2><p class="text-slate-400">Hali lug'at qo'shilmagan.</p>`;
-    return;
-  }
+    function renderVocab(container) {
+      const units = getVocabUnits();
+      if (!units.length) {
+        container.innerHTML = `<h2 class="text-xl font-bold mb-3">Lug'atlar</h2><p class="text-slate-400">Hali lug'at qo'shilmagan.</p>`;
+        return;
+      }
 
-  if (vocabState?.mode === "flashcards") return renderFlashcardsView(container);
-  if (vocabState?.mode === "quiz") return renderVocabQuizView(container);
-  if (vocabState?.mode === "blitz") return renderBlitzGame(container);
-  if (vocabState?.mode === "detective") return renderDetectiveGame(container);
+      if (vocabState?.mode === "flashcards") return renderFlashcardsView(container);
+      if (vocabState?.mode === "quiz") return renderVocabQuizView(container);
+      if (vocabState?.mode === "blitz") return renderBlitzGame(container);
+      if (vocabState?.mode === "detective") return renderDetectiveGame(container);
 
-  const progress = getUnitProgress();
-  const totalXp = Object.values(progress).reduce((sum, u) => sum + (u.xp || 0), 0);
+      const progress = getUnitProgress();
+      const totalXp = Object.values(progress).reduce((sum, u) => sum + (u.xp || 0), 0);
 
-  let html = `
-    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-      <div>
-        <h2 class="text-xl font-bold">Lug'at va Unitlar</h2>
-        <p class="text-xs text-slate-400">80% natija bilan keyingi unit ochiladi • Yodlash + Test + Mashq + O'yinlar</p>
-      </div>
-      <span class="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-semibold">
-        ⚡ Jami XP: ${totalXp}
-      </span>
-    </div>
-    <div class="grid gap-4 sm:grid-cols-2">
-  `;
-
-  units.forEach(([unitName, words], idx) => {
-    const prevName = idx > 0 ? units[idx - 1][0] : null;
-    const unlocked = idx === 0 || (progress[prevName]?.bestPercent || 0) >= VOCAB_PASS_PERCENT;
-    const best = progress[unitName]?.bestPercent || 0;
-    const passed = best >= VOCAB_PASS_PERCENT;
-
-    html += `
-      <div class="p-4 rounded-xl border ${unlocked ? "bg-slate-800/70 border-slate-700" : "bg-slate-900/60 border-slate-800 opacity-65"} space-y-3">
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="font-bold text-white">${idx + 1}. ${unitName}</h3>
-          <span class="text-xs px-2 py-0.5 rounded ${passed ? "bg-emerald-500/20 text-emerald-300" : unlocked ? "bg-blue-500/20 text-blue-300" : "bg-slate-700 text-slate-400"}">
-            ${passed ? `${best}% ✅` : unlocked ? `${best}%` : "Qulflangan 🔒"}
+      let html = `
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-xl font-bold">Lug'at va Unitlar</h2>
+            <p class="text-xs text-slate-400">80% natija bilan keyingi unit ochiladi • Yodlash + Test + O'yinlar</p>
+          </div>
+          <span class="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-semibold">
+            ⚡ Jami XP: ${totalXp}
           </span>
         </div>
-        <div class="text-xs text-slate-400">${words.length} ta so'z • Kartochka, test va o'yinlar</div>
-        <div class="grid grid-cols-2 gap-2">
-          <button ${unlocked ? `onclick="openVocabMode('${encodeURIComponent(unitName)}','flashcards')"` : "disabled"} class="py-2 rounded-lg text-xs font-semibold ${unlocked ? "bg-blue-600 hover:bg-blue-500" : "bg-slate-800 text-slate-500"}">1. Yodlash</button>
-          <button ${unlocked ? `onclick="openVocabMode('${encodeURIComponent(unitName)}','quiz')"` : "disabled"} class="py-2 rounded-lg text-xs font-semibold ${unlocked ? "bg-emerald-600 hover:bg-emerald-500" : "bg-slate-800 text-slate-500"}">2. Test (80%)</button>
-          <button ${unlocked ? `onclick="openVocabMode('${encodeURIComponent(unitName)}','blitz')"` : "disabled"} class="py-2 rounded-lg text-xs font-semibold ${unlocked ? "bg-amber-600 hover:bg-amber-500" : "bg-slate-800 text-slate-500"}">⚡ Blits</button>
-          <button ${unlocked ? `onclick="openVocabMode('${encodeURIComponent(unitName)}','detective')"` : "disabled"} class="py-2 rounded-lg text-xs font-semibold ${unlocked ? "bg-purple-600 hover:bg-purple-500" : "bg-slate-800 text-slate-500"}">🕵️ Detektiv</button>
+        <div class="grid gap-4 sm:grid-cols-2">
+      `;
+
+      units.forEach(([unitName, words], idx) => {
+        const prevName = idx > 0 ? units[idx - 1][0] : null;
+        const unlocked = idx === 0 || (progress[prevName]?.bestPercent || 0) >= VOCAB_PASS_PERCENT;
+        const best = progress[unitName]?.bestPercent || 0;
+        const passed = best >= VOCAB_PASS_PERCENT;
+
+        html += `
+          <div class="p-4 rounded-xl border ${unlocked ? "bg-slate-800/70 border-slate-700" : "bg-slate-900/60 border-slate-800 opacity-65"} space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-bold text-white">${idx + 1}. ${unitName}</h3>
+              <span class="text-xs px-2 py-0.5 rounded ${passed ? "bg-emerald-500/20 text-emerald-300" : unlocked ? "bg-blue-500/20 text-blue-300" : "bg-slate-700 text-slate-400"}">
+                ${passed ? `${best}% ✅` : unlocked ? `${best}%` : "Qulflangan 🔒"}
+              </span>
+            </div>
+            <div class="text-xs text-slate-400">${words.length} ta so'z • Kartochka, test va o'yinlar</div>
+            <div class="grid grid-cols-2 gap-2">
+              <button ${unlocked ? `onclick="openVocabMode('${encodeURIComponent(unitName)}','flashcards')"` : "disabled"} class="py-2 rounded-lg text-xs font-semibold ${unlocked ? "bg-blue-600 hover:bg-blue-500" : "bg-slate-800 text-slate-500"}">1. Yodlash</button>
+              <button ${unlocked ? `onclick="openVocabMode('${encodeURIComponent(unitName)}','quiz')"` : "disabled"} class="py-2 rounded-lg text-xs font-semibold ${unlocked ? "bg-emerald-600 hover:bg-emerald-500" : "bg-slate-800 text-slate-500"}">2. Test (80%)</button>
+              <button ${unlocked ? `onclick="openVocabMode('${encodeURIComponent(unitName)}','blitz')"` : "disabled"} class="py-2 rounded-lg text-xs font-semibold ${unlocked ? "bg-amber-600 hover:bg-amber-500" : "bg-slate-800 text-slate-500"}">⚡ Blits</button>
+              <button ${unlocked ? `onclick="openVocabMode('${encodeURIComponent(unitName)}','detective')"` : "disabled"} class="py-2 rounded-lg text-xs font-semibold ${unlocked ? "bg-purple-600 hover:bg-purple-500" : "bg-slate-800 text-slate-500"}">🕵️ Detektiv</button>
+            </div>
+          </div>
+        `;
+      });
+
+      html += `</div>`;
+      container.innerHTML = html;
+    }
+
+    function openVocabMode(encodedUnit, mode) {
+      const unitName = decodeURIComponent(encodedUnit);
+      const grouped = Object.fromEntries(getVocabUnits());
+      const words = grouped[unitName] || [];
+      vocabState = {
+        unitName, words, mode,
+        index: 0, score: 0, total: 0,
+        feedback: null, aiText: "",
+        timeLeft: 45, timerId: null
+      };
+      if (mode === "blitz") startBlitzTimer();
+      renderVocab(document.getElementById("content"));
+    }
+
+    function renderFlashcardsView(container) {
+      const w = vocabState.words[vocabState.index];
+      container.innerHTML = `
+        <div class="flex justify-between items-center mb-4">
+          <div class="text-sm font-semibold text-blue-400">${vocabState.unitName} (${vocabState.index + 1}/${vocabState.words.length})</div>
+          <button onclick="vocabState=null; renderVocab(document.getElementById('content'))" class="px-3 py-1 rounded bg-slate-800 text-xs">Unitlar</button>
         </div>
-      </div>
-    `;
-  });
-
-  html += `</div>`;
-  container.innerHTML = html;
-}
-
-function openVocabMode(encodedUnit, mode) {
-  const unitName = decodeURIComponent(encodedUnit);
-  const grouped = Object.fromEntries(getVocabUnits());
-  const words = grouped[unitName] || [];
-  vocabState = {
-    unitName,
-    words,
-    mode,
-    index: 0,
-    score: 0,
-    total: 0,
-    feedback: null,
-    aiText: "",
-    timeLeft: 45,
-    timerId: null
-  };
-  if (mode === "blitz") startBlitzTimer();
-  renderVocab(document.getElementById("content"));
-}
-
-function renderFlashcardsView(container) {
-  const w = vocabState.words[vocabState.index];
-  container.innerHTML = `
-    <div class="flex justify-between items-center mb-4">
-      <div class="text-sm font-semibold text-blue-400">${vocabState.unitName} (${vocabState.index + 1}/${vocabState.words.length})</div>
-      <button onclick="vocabState=null; renderVocab(document.getElementById('content'))" class="px-3 py-1 rounded bg-slate-800 text-xs">Unitlar</button>
-    </div>
-    <div class="p-5 rounded-2xl bg-slate-800/80 border border-slate-700 space-y-3">
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-3xl font-bold text-white">${w.word}</span>
-          <span class="px-2 py-0.5 rounded bg-slate-700 text-xs">${w.pos}</span>
-          <span class="px-2 py-0.5 rounded bg-slate-900 text-xs text-slate-300">${w.register}</span>
+        <div class="p-5 rounded-2xl bg-slate-800/80 border border-slate-700 space-y-3">
+          ${w.imageUrl ? `<img src="${w.imageUrl}" alt="${w.word}" class="w-full max-h-52 object-cover rounded-xl border border-slate-700" />` : ""}
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-3xl font-bold text-white">${w.word}</span>
+              <span class="px-2 py-0.5 rounded bg-slate-700 text-xs">${w.pos}</span>
+              <span class="px-2 py-0.5 rounded bg-slate-900 text-xs text-slate-300">${w.register}</span>
+            </div>
+            <button onclick="speakWord('${w.word.replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg bg-blue-600 text-xs font-semibold">🔊 Eshitish</button>
+          </div>
+          ${w.definition ? `<p class="text-sm text-slate-200">${w.definition}</p>` : ""}
+          <div class="text-lg font-semibold text-emerald-400">${w.translation}</div>
+          ${w.example ? `<p class="text-sm italic text-slate-300 border-l-2 border-blue-500 pl-3">"${w.example}"</p>` : ""}
+          <div class="text-xs text-slate-300 space-y-1 pt-2 border-t border-slate-700">
+            <div><b>Sinonim:</b> ${w.synonyms.join(", ") || "—"}</div>
+            <div><b>Antonim:</b> ${w.antonyms.join(", ") || "—"}</div>
+            <div><b>Birikma:</b> ${w.collocations.join(" • ") || "—"}</div>
+          </div>
+          ${w.tip ? `<div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs">💡 ${w.tip}</div>` : ""}
+          <div class="flex justify-between pt-2">
+            <button onclick="vocabState.index=Math.max(0,vocabState.index-1); renderVocab(document.getElementById('content'))" class="px-4 py-2 rounded-lg bg-slate-700 text-sm">Oldingi</button>
+            <button onclick="if(vocabState.index+1<vocabState.words.length){vocabState.index++; renderVocab(document.getElementById('content'));}else{vocabState.mode='quiz'; vocabState.index=0; renderVocab(document.getElementById('content'));}" class="px-4 py-2 rounded-lg bg-emerald-600 text-sm font-semibold">
+              ${vocabState.index + 1 < vocabState.words.length ? "Keyingi so'z" : "Testga o'tish →"}
+            </button>
+          </div>
         </div>
-        <button onclick="speakWord('${w.word.replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg bg-blue-600 text-xs font-semibold">🔊 Eshitish</button>
-      </div>
-      ${w.definition ? `<p class="text-sm text-slate-200">${w.definition}</p>` : ""}
-      <div class="text-lg font-semibold text-emerald-400">${w.translation}</div>
-      ${w.example ? `<p class="text-sm italic text-slate-300 border-l-2 border-blue-500 pl-3">"${w.example}"</p>` : ""}
-      <div class="text-xs text-slate-300 space-y-1 pt-2 border-t border-slate-700">
-        <div><b>Sinonim:</b> ${w.synonyms.join(", ") || "—"}</div>
-        <div><b>Antonim:</b> ${w.antonyms.join(", ") || "—"}</div>
-        <div><b>Birikma:</b> ${w.collocations.join(" • ") || "—"}</div>
-      </div>
-      ${w.tip ? `<div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs">💡 ${w.tip}</div>` : ""}
-      <div class="flex justify-between pt-2">
-        <button onclick="vocabState.index=Math.max(0,vocabState.index-1); renderVocab(document.getElementById('content'))" class="px-4 py-2 rounded-lg bg-slate-700 text-sm">Oldingi</button>
-        <button onclick="if(vocabState.index+1<vocabState.words.length){vocabState.index++; renderVocab(document.getElementById('content'));}else{vocabState.mode='quiz'; vocabState.index=0; renderVocab(document.getElementById('content'));}" class="px-4 py-2 rounded-lg bg-emerald-600 text-sm font-semibold">
-          ${vocabState.index + 1 < vocabState.words.length ? "Keyingi so'z" : "Testga o'tish →"}
-        </button>
-      </div>
-    </div>
-  `;
-}
+      `;
+    }
 
-function renderVocabQuizView(container) {
-  const words = vocabState.words;
-  const w = words[vocabState.index];
-  const distractors = words.filter(x => x.id !== w.id).map(x => x.translation).slice(0, 3);
-  const options = Array.from(new Set([w.translation, ...distractors, "Boshqa ma'no"])).slice(0, 4);
+    function renderVocabQuizView(container) {
+      const words = vocabState.words;
+      const w = words[vocabState.index];
+      const distractors = words.filter(x => x.id !== w.id).map(x => x.translation).slice(0, 3);
+      const options = Array.from(new Set([w.translation, ...distractors, "Boshqa ma'no"])).slice(0, 4);
 
-  container.innerHTML = `
-    <div class="flex justify-between items-center mb-4">
-      <div class="text-sm font-semibold text-emerald-400">${vocabState.unitName} — Test (${vocabState.index + 1}/${words.length})</div>
-      <button onclick="vocabState=null; renderVocab(document.getElementById('content'))" class="px-3 py-1 rounded bg-slate-800 text-xs">Chiqish</button>
-    </div>
-    <div class="p-5 rounded-2xl bg-slate-800/80 border border-slate-700 space-y-3">
-      <div class="text-xl font-bold text-white">${w.word} <button onclick="speakWord('${w.word.replace(/'/g, "\\'")}')" class="ml-2 px-2 py-1 rounded bg-slate-700 text-xs">🔊</button></div>
-      <div class="grid gap-2">
-        ${options.map(opt => `
-          <button onclick="checkVocabAnswer('${encodeURIComponent(opt)}','${encodeURIComponent(w.translation)}','${encodeURIComponent(w.word)}')" class="text-left px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-sm">${opt}</button>
-        `).join("")}
-      </div>
-      ${vocabState.feedback ? `<div class="p-3 rounded-lg text-sm ${vocabState.feedback.ok ? "bg-emerald-500/15 text-emerald-200" : "bg-red-500/15 text-red-200"}">${vocabState.feedback.msg}</div>` : ""}
-      ${vocabState.aiText ? `<div class="p-3 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-100 text-xs whitespace-pre-line">${vocabState.aiText}</div>` : ""}
-      <div class="flex flex-wrap gap-2 pt-2">
-        <button onclick="askAiWhyWrong()" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold">🤖 AI: Nega xato?</button>
-        <button onclick="nextVocabQuiz()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold">Keyingi</button>
-      </div>
-    </div>
-  `;
-}
+      container.innerHTML = `
+        <div class="flex justify-between items-center mb-4">
+          <div class="text-sm font-semibold text-emerald-400">${vocabState.unitName} — Test (${vocabState.index + 1}/${words.length})</div>
+          <button onclick="vocabState=null; renderVocab(document.getElementById('content'))" class="px-3 py-1 rounded bg-slate-800 text-xs">Chiqish</button>
+        </div>
+        <div class="p-5 rounded-2xl bg-slate-800/80 border border-slate-700 space-y-3">
+          <div class="text-xl font-bold text-white">${w.word} <button onclick="speakWord('${w.word.replace(/'/g, "\\'")}')" class="ml-2 px-2 py-1 rounded bg-slate-700 text-xs">🔊</button></div>
+          <div class="grid gap-2">
+            ${options.map(opt => `
+              <button onclick="checkVocabAnswer('${encodeURIComponent(opt)}','${encodeURIComponent(w.translation)}','${encodeURIComponent(w.word)}')" class="text-left px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-sm">${opt}</button>
+            `).join("")}
+          </div>
+          ${vocabState.feedback ? `<div class="p-3 rounded-lg text-sm ${vocabState.feedback.ok ? "bg-emerald-500/15 text-emerald-200" : "bg-red-500/15 text-red-200"}">${vocabState.feedback.msg}</div>` : ""}
+          ${vocabState.aiText ? `<div class="p-3 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-100 text-xs whitespace-pre-line">${vocabState.aiText}</div>` : ""}
+          <div class="flex flex-wrap gap-2 pt-2">
+            <button onclick="askAiWhyWrong()" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold">🤖 AI: Nega xato?</button>
+            <button onclick="nextVocabQuiz()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold">Keyingi</button>
+          </div>
+        </div>
+      `;
+    }
 
-function checkVocabAnswer(encOpt, encCorrect, encWord) {
-  const opt = decodeURIComponent(encOpt);
-  const correct = decodeURIComponent(encCorrect);
-  const word = decodeURIComponent(encWord);
-  vocabState.total++;
-  if (opt === correct) {
-    vocabState.score++;
-    vocabState.feedback = { ok: true, msg: `✅ To'g'ri! "${word}" = ${correct}` };
-  } else {
-    vocabState.feedback = { ok: false, msg: `❌ "${opt}" mos emas. To'g'ri javob: "${correct}".` };
-  }
-  renderVocab(document.getElementById("content"));
-}
+    function checkVocabAnswer(encOpt, encCorrect, encWord) {
+      const opt = decodeURIComponent(encOpt);
+      const correct = decodeURIComponent(encCorrect);
+      const word = decodeURIComponent(encWord);
+      vocabState.total++;
+      if (opt === correct) {
+        vocabState.score++;
+        vocabState.feedback = { ok: true, msg: `✅ To'g'ri! "${word}" = ${correct}` };
+      } else {
+        vocabState.feedback = { ok: false, msg: `❌ "${opt}" mos emas. To'g'ri javob: "${correct}".` };
+      }
+      renderVocab(document.getElementById("content"));
+    }
 
-function nextVocabQuiz() {
-  vocabState.feedback = null;
-  vocabState.aiText = "";
-  if (vocabState.index + 1 < vocabState.words.length) {
-    vocabState.index++;
-    renderVocab(document.getElementById("content"));
-    return;
-  }
-  const percent = vocabState.total ? Math.round((vocabState.score / vocabState.total) * 100) : 0;
-  const progress = getUnitProgress();
-  const prev = progress[vocabState.unitName] || { bestPercent: 0, xp: 0 };
-  progress[vocabState.unitName] = {
-    bestPercent: Math.max(prev.bestPercent, percent),
-    xp: prev.xp + vocabState.score * 15
-  };
-  saveUnitProgress(progress);
-  alert(`Natija: ${percent}% (${vocabState.score}/${vocabState.total}). ${percent >= VOCAB_PASS_PERCENT ? "Keyingi unit ochildi!" : "80% uchun qayta urining."}`);
-  vocabState = null;
-  renderVocab(document.getElementById("content"));
-}
-
-function startBlitzTimer() {
-  clearInterval(vocabState?.timerId);
-  vocabState.timerId = setInterval(() => {
-    if (!vocabState || vocabState.mode !== "blitz") return clearInterval(vocabState?.timerId);
-    vocabState.timeLeft--;
-    if (vocabState.timeLeft <= 0) {
-      clearInterval(vocabState.timerId);
-      alert(`⚡ Blits tugadi! Ball: ${vocabState.score}`);
+    function nextVocabQuiz() {
+      vocabState.feedback = null;
+      vocabState.aiText = "";
+      if (vocabState.index + 1 < vocabState.words.length) {
+        vocabState.index++;
+        renderVocab(document.getElementById("content"));
+        return;
+      }
+      const percent = vocabState.total ? Math.round((vocabState.score / vocabState.total) * 100) : 0;
+      const progress = getUnitProgress();
+      const prev = progress[vocabState.unitName] || { bestPercent: 0, xp: 0 };
+      progress[vocabState.unitName] = {
+        bestPercent: Math.max(prev.bestPercent, percent),
+        xp: prev.xp + vocabState.score * 15
+      };
+      saveUnitProgress(progress);
+      alert(`Natija: ${percent}% (${vocabState.score}/${vocabState.total}). ${percent >= VOCAB_PASS_PERCENT ? "Keyingi unit ochildi!" : "80% uchun qayta urining."}`);
       vocabState = null;
       renderVocab(document.getElementById("content"));
-    } else {
-      const el = document.getElementById("blitz-timer");
-      if (el) el.textContent = `${vocabState.timeLeft}s`;
     }
-  }, 1000);
-}
 
-function renderBlitzGame(container) {
-  const w = vocabState.words[vocabState.index % vocabState.words.length];
-  container.innerHTML = `
-    <div class="flex justify-between items-center mb-3">
-      <span class="text-sm font-bold text-amber-400">⚡ Blits • Ball: ${vocabState.score}</span>
-      <span id="blitz-timer" class="px-2.5 py-1 rounded bg-red-500/20 text-red-300 text-xs font-bold">${vocabState.timeLeft}s</span>
-    </div>
-    <div class="p-5 rounded-xl bg-slate-800 border border-slate-700 space-y-3">
-      <div class="text-2xl font-bold">${w.word}</div>
-      <button onclick="vocabState.score++; vocabState.index++; renderVocab(document.getElementById('content'))" class="px-4 py-2 rounded-lg bg-emerald-600 text-sm font-semibold">Tarjimasi: ${w.translation} (Tasdiqlash)</button>
-      <button onclick="clearInterval(vocabState.timerId); vocabState=null; renderVocab(document.getElementById('content'))" class="ml-2 px-3 py-2 rounded-lg bg-slate-700 text-sm">Chiqish</button>
-    </div>
-  `;
-}
+    function startBlitzTimer() {
+      clearInterval(vocabState?.timerId);
+      vocabState.timerId = setInterval(() => {
+        if (!vocabState || vocabState.mode !== "blitz") return clearInterval(vocabState?.timerId);
+        vocabState.timeLeft--;
+        if (vocabState.timeLeft <= 0) {
+          clearInterval(vocabState.timerId);
+          alert(`⚡ Blits tugadi! Ball: ${vocabState.score}`);
+          vocabState = null;
+          renderVocab(document.getElementById("content"));
+        } else {
+          const el = document.getElementById("blitz-timer");
+          if (el) el.textContent = `${vocabState.timeLeft}s`;
+        }
+      }, 1000);
+    }
 
-function renderDetectiveGame(container) {
-  const w = vocabState.words[vocabState.index % vocabState.words.length];
-  const goodSentence = w.example || `I understand ${w.word}.`;
-  const badSentence = `I eat ${w.word} like a banana every morning.`;
-  container.innerHTML = `
-    <div class="flex justify-between items-center mb-3">
-      <span class="text-sm font-bold text-purple-400">🕵️ Detektiv: mantiqiy to'g'ri gapni toping</span>
-      <button onclick="vocabState=null; renderVocab(document.getElementById('content'))" class="px-3 py-1 rounded bg-slate-800 text-xs">Chiqish</button>
-    </div>
-    <div class="space-y-3">
-      <button onclick="alert('✅ Topdingiz! +20 XP'); vocabState.score+=20; vocabState.index++; renderVocab(document.getElementById('content'))" class="w-full text-left p-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700">${goodSentence}</button>
-      <button onclick="alert('❌ Bu mantiqsiz gap. Izoh: ${w.translation} — ${w.tip || w.definition || ""}'); vocabState.index++; renderVocab(document.getElementById('content'))" class="w-full text-left p-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700">${badSentence}</button>
-    </div>
-  `;
-}
+    function renderBlitzGame(container) {
+      const w = vocabState.words[vocabState.index % vocabState.words.length];
+      container.innerHTML = `
+        <div class="flex justify-between items-center mb-3">
+          <span class="text-sm font-bold text-amber-400">⚡ Blits • Ball: ${vocabState.score}</span>
+          <span id="blitz-timer" class="px-2.5 py-1 rounded bg-red-500/20 text-red-300 text-xs font-bold">${vocabState.timeLeft}s</span>
+        </div>
+        <div class="p-5 rounded-xl bg-slate-800 border border-slate-700 space-y-3">
+          <div class="text-2xl font-bold">${w.word}</div>
+          <button onclick="vocabState.score++; vocabState.index++; renderVocab(document.getElementById('content'))" class="px-4 py-2 rounded-lg bg-emerald-600 text-sm font-semibold">Tarjimasi: ${w.translation} (Tasdiqlash)</button>
+          <button onclick="clearInterval(vocabState.timerId); vocabState=null; renderVocab(document.getElementById('content'))" class="ml-2 px-3 py-2 rounded-lg bg-slate-700 text-sm">Chiqish</button>
+        </div>
+      `;
+    }
 
-async function askAiWhyWrong() {
-  const w = vocabState.words[vocabState.index];
-  if (!AI_PROXY_URL) {
-    vocabState.aiText = `💡 "${w.word}" (${w.pos}): ${w.translation}. Misol: "${w.example || ""}". (Jonli AI uchun AI_PROXY_URL ga backend/Worker manzilini kiriting.)`;
-    renderVocab(document.getElementById("content"));
-    return;
-  }
-  vocabState.aiText = "AI tahlil qilmoqda...";
-  renderVocab(document.getElementById("content"));
-  try {
-    const res = await fetch(AI_PROXY_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ word: w.word, translation: w.translation, example: w.example })
-    });
-    const data = await res.json();
-    vocabState.aiText = data.reply || "Javob qaytmadi.";
-  } catch {
-    vocabState.aiText = "AI ulanishida xato yuz berdi.";
-  }
-  renderVocab(document.getElementById("content"));
-}
+    function renderDetectiveGame(container) {
+      const w = vocabState.words[vocabState.index % vocabState.words.length];
+      const goodSentence = w.example || `I understand ${w.word}.`;
+      const badSentence = `I eat ${w.word} like a banana every morning.`;
+      container.innerHTML = `
+        <div class="flex justify-between items-center mb-3">
+          <span class="text-sm font-bold text-purple-400">🕵️ Detektiv: mantiqiy to'g'ri gapni toping</span>
+          <button onclick="vocabState=null; renderVocab(document.getElementById('content'))" class="px-3 py-1 rounded bg-slate-800 text-xs">Chiqish</button>
+        </div>
+        <div class="space-y-3">
+          <button onclick="alert('✅ Topdingiz! +20 XP'); vocabState.score+=20; vocabState.index++; renderVocab(document.getElementById('content'))" class="w-full text-left p-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700">${goodSentence}</button>
+          <button onclick="alert('❌ Bu mantiqsiz gap. Izoh: ${w.translation} — ${w.tip || w.definition || ""}'); vocabState.index++; renderVocab(document.getElementById('content'))" class="w-full text-left p-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700">${badSentence}</button>
+        </div>
+      `;
+    }
 
+    async function askAiWhyWrong() {
+      const w = vocabState.words[vocabState.index];
+      if (!AI_PROXY_URL) {
+        vocabState.aiText = `💡 "${w.word}" (${w.pos}): ${w.translation}. Misol: "${w.example || ""}". (Jonli AI uchun AI_PROXY_URL ga backend/Worker manzilini kiriting.)`;
+        renderVocab(document.getElementById("content"));
+        return;
+      }
+      vocabState.aiText = "AI tahlil qilmoqda...";
+      renderVocab(document.getElementById("content"));
+      try {
+        const res = await fetch(AI_PROXY_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ word: w.word, translation: w.translation, example: w.example })
+        });
+        const data = await res.json();
+        vocabState.aiText = data.reply || "Javob qaytmadi.";
+      } catch {
+        vocabState.aiText = "AI ulanishida xato yuz berdi.";
+      }
+      renderVocab(document.getElementById("content"));
+    }
+
+    // --- ADMIN PANEL ---
     function renderAdmin(el) {
       el.innerHTML = `
         <h2 class="text-xl font-bold mb-5 text-emerald-400">Admin Panel</h2>
@@ -695,7 +719,10 @@ async function askAiWhyWrong() {
         <div class="mb-6">
           <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
             <h3 class="font-semibold">O'quvchilar natijalari</h3>
-            ${window.db.results.length ? `<button onclick="clearAllResults()" class="px-3 py-1 rounded bg-red-600/80 hover:bg-red-500 text-xs">Hammasini tozalash</button>` : ""}
+            <div class="flex gap-2">
+              <button onclick="exportResultsCsv()" class="px-3 py-1 rounded bg-slate-700 hover:bg-slate-600 text-xs">CSV</button>
+              ${window.db.results.length ? `<button onclick="clearAllResults()" class="px-3 py-1 rounded bg-red-600/80 hover:bg-red-500 text-xs">Hammasini tozalash</button>` : ""}
+            </div>
           </div>
           <div class="overflow-x-auto rounded-lg border border-slate-700">
             <table class="w-full text-sm text-left">
@@ -780,9 +807,7 @@ async function askAiWhyWrong() {
             <input id="q-exp" placeholder="Izoh (ixtiyoriy)" class="flex-1 min-w-[180px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
             <button onclick="addQuiz()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-medium">Testni saqlash</button>
           </div>
-
           <div class="pt-3 border-t border-slate-700/80 space-y-2">
-            <div class="text-xs text-slate-400 font-medium">Mavjud testlar (${window.db.quizzes.length} ta):</div>
             ${window.db.quizzes.map((q, i) => `
               <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-900 border border-slate-700/80 text-sm">
                 <span class="truncate">${i + 1}. ${q.question}</span>
@@ -794,14 +819,12 @@ async function askAiWhyWrong() {
 
         <div class="mb-6 p-4 rounded-xl bg-slate-800/60 border border-slate-700 space-y-2.5">
           <h3 class="font-semibold">Yangi mashq qo'shish</h3>
-          <input id="ex-prompt" placeholder="Mashq topshirig'i (masalan: She ___ (work) here.)" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+          <input id="ex-prompt" placeholder="Mashq topshirig'i" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
           <div class="flex gap-2">
-            <input id="ex-answer" placeholder="To'g'ri javob (masalan: works)" class="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+            <input id="ex-answer" placeholder="To'g'ri javob" class="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
             <button onclick="addExercise()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-medium">Mashqni saqlash</button>
           </div>
-
           <div class="pt-3 border-t border-slate-700/80 space-y-2">
-            <div class="text-xs text-slate-400 font-medium">Mavjud mashqlar (${window.db.exercises.length} ta):</div>
             ${window.db.exercises.map((ex, i) => `
               <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-900 border border-slate-700/80 text-sm">
                 <span class="truncate">${i + 1}. ${ex.prompt}</span>
@@ -811,36 +834,29 @@ async function askAiWhyWrong() {
           </div>
         </div>
 
-  <div class="p-4 rounded-xl bg-slate-800/60 border border-slate-700 space-y-2.5">
+        <div class="p-4 rounded-xl bg-slate-800/60 border border-slate-700 space-y-2.5">
           <h3 class="font-semibold">Yangi lug'at qo'shish (boy kartochka)</h3>
-
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input id="v-unit" placeholder="Unit / Mavzu (masalan: Unit 1: Weather)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
             <input id="v-pos" placeholder="Nutq qismi (adjective, noun...)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
             <input id="v-reg" placeholder="Registr (neutral, formal...)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
           </div>
-
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input id="v-word" placeholder="So'z (masalan: misty)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
             <input id="v-trans" placeholder="Tarjimasi (masalan: tumanli)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
           </div>
-
           <input id="v-def" placeholder="Inglizcha ta'rif (ixtiyoriy)" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
-          <input id="v-img" placeholder="Rasm havolasi / URL (ixtiyoriy, 1 MB limitga e'tibor bering)" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
-
+          <input id="v-img" placeholder="Rasm havolasi / URL (ixtiyoriy)" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input id="v-syn" placeholder="Sinonimlar (vergul bilan)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
             <input id="v-ant" placeholder="Antonimlar (vergul bilan)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
             <input id="v-col" placeholder="Birikmalar (vergul bilan)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
           </div>
-
           <textarea id="v-ex" rows="2" placeholder="Misol gaplar (har qatorda bitta)" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm"></textarea>
-
           <div class="flex gap-2">
             <input id="v-tip" placeholder="Izoh / eslatma (ixtiyoriy)" class="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
             <button onclick="addVocab()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-medium">Lug'atni saqlash</button>
           </div>
-
           <div class="pt-3 border-t border-slate-700/80 space-y-2">
             <div class="text-xs text-slate-400 font-medium">Mavjud lug'atlar (${window.db.vocab.length} ta):</div>
             ${window.db.vocab.map((v, i) => `
@@ -851,18 +867,11 @@ async function askAiWhyWrong() {
             `).join("")}
           </div>
         </div>
-
-          <div class="pt-3 border-t border-slate-700/80 space-y-2">
-            <div class="text-xs text-slate-400 font-medium">Mavjud lug'atlar (${window.db.vocab.length} ta):</div>
-            ${window.db.vocab.map((v, i) => `
-              <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-900 border border-slate-700/80 text-sm">
-                <span class="truncate"><b>${v.word}</b> — ${v.translation}</span>
-                <button onclick="deleteVocab(${i})" class="shrink-0 px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-500 text-xs">O'chirish</button>
-              </div>
-            `).join("")}
-          </div>
-        </div>
       `;
+    }
+
+    function splitCsv(val) {
+      return (val || "").split(",").map(s => s.trim()).filter(Boolean);
     }
 
     function addCode() {
@@ -880,33 +889,48 @@ async function askAiWhyWrong() {
       renderAdmin(document.getElementById("content"));
     }
 
+    async function handleLessonHtmlUpload(event) {
+      const file = event.target.files?.[0];
+      const status = document.getElementById("l-file-status");
+      if (!file) return;
+      if (file.size > 900 * 1024) {
+        status.textContent = `⚠️ Fayl juda katta (${Math.round(file.size / 1024)} KB). Limit: 900 KB`;
+        event.target.value = "";
+        return;
+      }
+      const content = await file.text();
+      document.getElementById("l-text").value = content;
+      const titleInput = document.getElementById("l-title");
+      if (!titleInput.value.trim()) {
+        const match = content.match(/<title[^>]*>([^<]+)<\/title>/i);
+        titleInput.value = match ? match[1].trim() : file.name.replace(/\.(html?|htm)$/i, "");
+      }
+      uploadedLessonIsHtml = true;
+      status.textContent = `✅ Yuklandi: ${file.name} (${Math.round(file.size / 1024)} KB)`;
+    }
+
     function addLesson() {
       const title = document.getElementById("l-title").value.trim();
       const text = document.getElementById("l-text").value.trim();
       const note = document.getElementById("l-note").value.trim();
-      if (!title || !text) {
-        alert("Dars sarlavhasi va matnini kiriting!");
-        return;
-      }
+      if (!title || !text) return alert("Dars sarlavhasi va matnini kiriting!");
       window.db.lessons.push({ title, text, note, isHtml: uploadedLessonIsHtml });
       uploadedLessonIsHtml = false;
       saveDB();
-      alert("Dars qo'shildi!");
+      renderAdmin(document.getElementById("content"));
+    }
+
+    function deleteLesson(i) {
+      if (!confirm("Bu darsni o'chirmoqchimisiz?")) return;
+      window.db.lessons.splice(i, 1);
+      saveDB();
       renderAdmin(document.getElementById("content"));
     }
 
     function addQuiz() {
       const question = document.getElementById("q-text").value.trim();
-      const options = [
-        document.getElementById("q-o0").value.trim(),
-        document.getElementById("q-o1").value.trim(),
-        document.getElementById("q-o2").value.trim(),
-        document.getElementById("q-o3").value.trim()
-      ];
-      if (!question || options.some(o => !o)) {
-        alert("Savol va barcha 4 ta variantni to'ldiring!");
-        return;
-      }
+      const options = [0, 1, 2, 3].map(i => document.getElementById(`q-o${i}`).value.trim());
+      if (!question || options.some(o => !o)) return alert("Savol va 4 ta variantni to'ldiring!");
       window.db.quizzes.push({
         question,
         options,
@@ -914,28 +938,30 @@ async function askAiWhyWrong() {
         explanation: document.getElementById("q-exp").value.trim()
       });
       saveDB();
-      alert("Test qo'shildi!");
+      renderAdmin(document.getElementById("content"));
+    }
+
+    function deleteQuiz(i) {
+      if (!confirm("Bu test savolini o'chirmoqchimisiz?")) return;
+      window.db.quizzes.splice(i, 1);
+      saveDB();
       renderAdmin(document.getElementById("content"));
     }
 
     function addExercise() {
       const prompt = document.getElementById("ex-prompt").value.trim();
       const answer = document.getElementById("ex-answer").value.trim();
-      if (!prompt || !answer) {
-        alert("Mashq topshirig'i va to'g'ri javobni kiriting!");
-        return;
-      }
+      if (!prompt || !answer) return alert("Mashq va javobni kiriting!");
       window.db.exercises.push({ prompt, answer });
       saveDB();
-      alert("Mashq qo'shildi!");
       renderAdmin(document.getElementById("content"));
     }
 
-    function splitCsv(val) {
-      return (val || "")
-        .split(",")
-        .map(s => s.trim())
-        .filter(Boolean);
+    function deleteExercise(i) {
+      if (!confirm("Bu mashqni o'chirmoqchimisiz?")) return;
+      window.db.exercises.splice(i, 1);
+      saveDB();
+      renderAdmin(document.getElementById("content"));
     }
 
     function addVocab() {
@@ -949,86 +975,16 @@ async function askAiWhyWrong() {
       const synonyms = splitCsv(document.getElementById("v-syn")?.value);
       const antonyms = splitCsv(document.getElementById("v-ant")?.value);
       const collocations = splitCsv(document.getElementById("v-col")?.value);
-      const examples = (document.getElementById("v-ex").value || "")
-        .split("\n")
-        .map(s => s.trim())
-        .filter(Boolean);
+      const examples = (document.getElementById("v-ex").value || "").split("\n").map(s => s.trim()).filter(Boolean);
       const tip = (document.getElementById("v-tip")?.value || "").trim();
 
-      if (!word || !translation) {
-        alert("So'z va tarjimasini kiriting!");
-        return;
-      }
+      if (!word || !translation) return alert("So'z va tarjimasini kiriting!");
 
       window.db.vocab.push({
         id: "w_" + Date.now(),
-        unit,
-        topic: unit,
-        pos,
-        register,
-        definition,
-        word,
-        translation,
-        example: examples[0] || "",
-        examples,
-        synonyms,
-        antonyms,
-        collocations,
-        tip,
-        note: tip,
-        imageUrl
+        unit, topic: unit, pos, register, definition, word, translation,
+        example: examples[0] || "", examples, synonyms, antonyms, collocations, tip, note: tip, imageUrl
       });
-
-      saveDB();
-      alert("Boy lug'at kartochkasi saqlandi!");
-      renderAdmin(document.getElementById("content"));
-    }
-      window.db.vocab.push({ word, translation, example });
-      saveDB();
-      alert("Lug'at qo'shildi!");
-      renderAdmin(document.getElementById("content"));
-    }
-    let uploadedLessonIsHtml = false;
-
-    async function handleLessonHtmlUpload(event) {
-      const file = event.target.files?.[0];
-      const status = document.getElementById("l-file-status");
-      if (!file) return;
-
-      if (file.size > 900 * 1024) {
-        status.textContent = `⚠️ Fayl juda katta (${Math.round(file.size / 1024)} KB). Limit: 900 KB`;
-        event.target.value = "";
-        return;
-      }
-
-      const content = await file.text();
-      document.getElementById("l-text").value = content;
-      const titleInput = document.getElementById("l-title");
-      if (!titleInput.value.trim()) {
-        const match = content.match(/<title[^>]*>([^<]+)<\/title>/i);
-        titleInput.value = match ? match[1].trim() : file.name.replace(/\.(html?|htm)$/i, "");
-      }
-      uploadedLessonIsHtml = true;
-      status.textContent = `✅ Yuklandi: ${file.name} (${Math.round(file.size / 1024)} KB)`;
-    }
-
-    function deleteLesson(i) {
-      if (!confirm("Bu darsni o'chirmoqchimisiz?")) return;
-      window.db.lessons.splice(i, 1);
-      saveDB();
-      renderAdmin(document.getElementById("content"));
-    }
-
-    function deleteQuiz(i) {
-      if (!confirm("Bu test savolini o'chirmoqchimisiz?")) return;
-      window.db.quizzes.splice(i, 1);
-      saveDB();
-      renderAdmin(document.getElementById("content"));
-    }
-
-    function deleteExercise(i) {
-      if (!confirm("Bu mashqni o'chirmoqchimisiz?")) return;
-      window.db.exercises.splice(i, 1);
       saveDB();
       renderAdmin(document.getElementById("content"));
     }
@@ -1052,6 +1008,17 @@ async function askAiWhyWrong() {
       window.db.results = [];
       saveDB();
       renderAdmin(document.getElementById("content"));
+    }
+
+    function exportResultsCsv() {
+      const rows = [["Ism", "Kod", "Natija", "Jami", "Chiqib ketish", "Vaqt"]];
+      (window.db.results || []).forEach(r => rows.push([r.name, r.code, r.score, r.total, r.violations ?? 0, r.date || ""]));
+      const csv = rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "natijalar.csv";
+      a.click();
     }
   </script>
 </body>
