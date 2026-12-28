@@ -1021,5 +1021,135 @@
       a.click();
     }
   </script>
+<script>
+(function () {
+  let active = null, saved = false;
+  const tests = () => window.db.htmlTests || [];
+  const content = () => document.getElementById("content");
+  const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  const oldQuiz = renderQuiz, oldAdmin = renderAdmin;
+
+  renderQuiz = function (el) {
+    if (active) return; // test davomida qayta yuklanmasin
+    oldQuiz(el);
+    if (quizActive) return;
+    el.insertAdjacentHTML("beforeend", tests().map((t, i) =>
+      `<button onclick="startHtmlTest(${i})" class="block w-full text-left mt-3 p-4 rounded-xl bg-slate-800 hover:bg-slate-700">${esc(t.title)}</button>`).join(""));
+  };
+
+  renderAdmin = function (el) {
+    oldAdmin(el);
+    el.insertAdjacentHTML("afterbegin", `
+      <div class="mb-6 p-4 rounded-xl bg-slate-800/60 border border-slate-700 space-y-2">
+        <h3 class="font-semibold">HTML test yuklash</h3>
+        <input id="ht-title" placeholder="Test nomi" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+        <input id="ht-file" type="file" accept=".html,.htm" class="text-sm" />
+        <button onclick="addHtmlTest()" class="px-4 py-2 rounded-lg bg-blue-600 text-sm">Saqlash</button>
+        ${tests().map((t, i) => `<div class="flex justify-between text-sm"><span>${esc(t.title)}</span><button onclick="deleteHtmlTest(${i})" class="text-red-400">O'chirish</button></div>`).join("")}
+      </div>`);
+  };
+
+  window.addHtmlTest = async function () {
+    const title = document.getElementById("ht-title").value.trim();
+    const file = document.getElementById("ht-file").files[0];
+    if (!title || !file) return alert("Test nomi va .html faylni tanlang!");
+    const html = await file.text();
+    const size = new Blob([JSON.stringify(window.db), JSON.stringify(html)]).size;
+    if (size > 900 * 1024) return alert("Joy yetmaydi: baza 1 MB limitga yaqin.");
+    window.db.htmlTests = [...tests(), { title, html }];
+    saveDB();
+    renderAdmin(content());
+  };
+
+  window.deleteHtmlTest = function (i) {
+    if (!confirm("O'chirilsinmi?")) return;
+    window.db.htmlTests.splice(i, 1);
+    saveDB();
+    renderAdmin(content());
+  };
+
+  window.startHtmlTest = function (i) {
+    active = tests()[i];
+    if (!active) return;
+    saved = false;
+    quizActive = true;
+    quizViolations = 0;
+    document.getElementById("cheat-banner").classList.add("hidden");
+    content().innerHTML = `
+      <div class="flex justify-between mb-3"><h2 class="text-xl font-bold">${esc(active.title)}</h2>
+      <button onclick="closeHtmlTest()" class="px-3 py-1 rounded bg-slate-700 text-sm">Yopish</button></div>
+      <div id="ht-result" class="mb-2 text-emerald-300"></div>
+      <iframe id="ht-frame" sandbox="allow-scripts allow-forms allow-modals" class="w-full h-[70vh] rounded-xl bg-white"></iframe>`;
+    document.getElementById("ht-frame").srcdoc = active.html;
+  };
+
+  window.closeHtmlTest = function () {
+    if (!saved && !confirm("Natija saqlanmagan. Chiqasizmi?")) return;
+    active = null;
+    quizActive = false;
+    renderQuiz(content());
+  };
+
+  window.addEventListener("message", e => {
+    const frame = document.getElementById("ht-frame");
+    if (!frame || e.source !== frame.contentWindow || saved || e.data?.type !== "EDU_TEST_RESULT") return;
+    const score = Number(e.data.score), total = Number(e.data.total);
+    if (!(total > 0 && score >= 0 && score <= total)) return;
+    saved = true;
+    window.db.results.unshift({
+      name: currentUser.name, code: currentUser.code, score, total,
+      violations: quizViolations, date: new Date().toLocaleString("uz-UZ") + " | " + esc(active.title)
+    });
+    saveDB();
+    document.getElementById("ht-result").textContent = `Natija saqlandi: ${score} / ${total}`;
+  });
+})();
+</script>
+<script type="module">
+  import { getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import { getFirestore, collection, addDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  const app = getApp();
+  const auth = getAuth(app);
+  const results = collection(getFirestore(app), "results");
+  const sent = new WeakSet();
+  const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  const badge = text => { document.getElementById("live-badge").textContent = text; };
+
+  // Admin bazani saqlaydi, o'quvchi faqat o'z natijasini yuboradi
+  const adminSave = window.cloudSave;
+  window.cloudSave = async function () {
+    if (auth.currentUser) return adminSave();
+    const r = window.db.results[0];
+    if (!r || sent.has(r)) return;
+    sent.add(r);
+    try {
+      await addDoc(results, {
+        name: String(r.name).slice(0, 79), code: String(r.code),
+        score: Math.round(r.score), total: Math.round(r.total),
+        violations: r.violations || 0, date: String(r.date)
+      });
+      badge("Natija yuborildi ✅");
+    } catch (err) {
+      sent.delete(r);
+      console.error(err);
+      badge("Natija yuborilmadi ⚠️");
+    }
+  };
+
+  const oldAdmin = window.renderAdmin;
+  window.renderAdmin = function (el) {
+    oldAdmin(el);
+    el.insertAdjacentHTML("afterbegin",
+      `<div id="cloud-results" class="mb-6 p-4 rounded-xl bg-slate-800/60 border border-slate-700 text-sm overflow-x-auto">Natijalar yuklanmoqda...</div>`);
+    const box = document.getElementById("cloud-results");
+    getDocs(results).then(snap => {
+      box.innerHTML = `<h3 class="font-semibold mb-2">O'quvchilardan kelgan natijalar (${snap.size})</h3>` +
+        snap.docs.map(d => d.data()).map(r =>
+          `<div class="py-1 border-t border-slate-700">${esc(r.name)} (${esc(r.code)}): <b>${esc(r.score)}/${esc(r.total)}</b>, chiqish: ${esc(r.violations)}, ${esc(r.date)}</div>`).join("");
+    }).catch(err => { box.textContent = "Natijalarni o'qib bo'lmadi: " + err.code; });
+  };
+</script>
 </body>
 </html>
