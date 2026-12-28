@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mening Ta'lim Platformam</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+
+  <!-- 1. KIRISH OYNASI (LOGIN GATE) -->
+  <div id="login-screen" class="min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+      <h1 class="text-2xl font-bold text-white mb-1">Ta'lim Platformasi</h1>
+      <p class="text-slate-400 text-sm mb-6">Kirish uchun ism-familiya va maxsus kodni kiriting</p>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Ism-familiyangiz</label>
+          <input id="login-name" type="text" placeholder="Masalan: Ali Valiyev"
+            class="w-full px-3 py-2.5 rounded-lg bg-slate-800 border border-slate-700 focus:outline-none focus:border-blue-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Kirish kodi</label>
+          <input id="login-code" type="password" placeholder="Kod..."
+            class="w-full px-3 py-2.5 rounded-lg bg-slate-800 border border-slate-700 focus:outline-none focus:border-blue-500" />
+        </div>
+        <div id="login-error" class="text-red-400 text-sm hidden"></div>
+        <button id="login-btn" onclick="handleLogin()"
+          class="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 font-semibold transition">
+          Kirish
+        </button>
+      </div>
+
+      <div class="mt-6 p-3 rounded-lg bg-slate-800/60 border border-slate-700/60 text-xs text-slate-400 space-y-1">
+        <div><b>Sinov uchun o'quvchi kodi:</b> <code class="text-blue-400">OQUVCHI2026</code></div>
+        <div><b>Admin kodi:</b> <code class="text-emerald-400">ADMIN2026</code></div>
+        <div id="sync-status" class="pt-1 text-slate-500">Baza: kutilmoqda...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. ASOSIY PLATFORMA -->
+  <div id="app-screen" class="hidden max-w-4xl mx-auto p-4 md:p-8">
+    <header class="flex flex-wrap justify-between items-center gap-4 mb-6 border-b border-slate-800 pb-4">
+      <div>
+        <h1 class="text-2xl font-bold text-white">Ta'lim Platformasi</h1>
+        <p id="user-badge" class="text-slate-400 text-sm"></p>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="live-badge" class="text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 border border-slate-700">
+          Bulut: tayyor
+        </span>
+        <button id="logout-btn" onclick="handleLogout()"
+          class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-red-600/80 text-sm font-medium transition">
+          Chiqish
+        </button>
+      </div>
+    </header>
+
+    <!-- Test paytida ogohlantirish banneri -->
+    <div id="cheat-banner" class="hidden mb-4 p-3 rounded-lg bg-red-500/20 border border-red-500/50 text-red-200 text-sm">
+      ⚠️ Diqqat! Test paytida boshqa bo'limga o'tish yoki oyna/tabni tark etish taqiqlanadi. Qoidabuzarlik qayd etildi!
+    </div>
+
+    <!-- Navigatsiya -->
+    <nav id="main-nav" class="flex flex-wrap gap-2 mb-6">
+      <button onclick="showTab('lessons')" data-tab="lessons" class="tab-btn px-4 py-2 rounded-lg bg-blue-600 text-sm font-medium">Dars va Izoh</button>
+      <button onclick="showTab('quiz')" data-tab="quiz" class="tab-btn px-4 py-2 rounded-lg bg-slate-800 text-sm font-medium">Testlar</button>
+      <button onclick="showTab('exercises')" data-tab="exercises" class="tab-btn px-4 py-2 rounded-lg bg-slate-800 text-sm font-medium">Mashqlar</button>
+      <button onclick="showTab('vocab')" data-tab="vocab" class="tab-btn px-4 py-2 rounded-lg bg-slate-800 text-sm font-medium">Lug'atlar</button>
+      <button onclick="showTab('admin')" data-tab="admin" id="admin-tab-btn" class="hidden tab-btn px-4 py-2 rounded-lg bg-emerald-700 text-sm font-medium">Admin Panel</button>
+    </nav>
+
+    <main id="content" class="bg-slate-900 border border-slate-800 rounded-2xl p-6"></main>
+  </div>
+
+  <!-- Firebase Firestore ulanishi -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyARV6WFC2Z97aw4FCPbuq9ooLNeraM-Z4",
+      authDomain: "my-edu-platform-2eac3.firebaseapp.com",
+      projectId: "my-edu-platform-2eac3",
+      storageBucket: "my-edu-platform-2eac3.firebasestorage.app",
+      messagingSenderId: "1031401843338",
+      appId: "1:1031401843338:web:c5eb924f18ec2bd42cdb73",
+      measurementId: "G-21FS9MQ93J"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const firestore = getFirestore(app);
+    const dbRef = doc(firestore, "platform", "main_data");
+
+    window.cloudLoad = async function () {
+      const statusEl = document.getElementById("sync-status");
+      const badgeEl = document.getElementById("live-badge");
+      try {
+        const snap = await getDoc(dbRef);
+        if (snap.exists()) {
+          window.db = Object.assign({}, window.DEFAULT_DB, snap.data());
+          localStorage.setItem("edu_platform_db_v1", JSON.stringify(window.db));
+        } else {
+          await setDoc(dbRef, window.db);
+        }
+        if (statusEl) statusEl.textContent = "Baza: Firebase Firestore ulangan ✅";
+        if (badgeEl) badgeEl.textContent = "Bulut: ulangan ✅";
+      } catch (err) {
+        console.error("Firebase yuklash xatosi:", err);
+        if (statusEl) statusEl.textContent = "Baza: lokal rejim (Firestore yoqilmagan bo'lishi mumkin)";
+        if (badgeEl) badgeEl.textContent = "Bulut: lokal";
+      }
+    };
+
+    window.cloudSave = async function () {
+      const badgeEl = document.getElementById("live-badge");
+      try {
+        await setDoc(dbRef, window.db);
+        if (badgeEl) badgeEl.textContent = "Bulut: saqlandi ✅";
+      } catch (err) {
+        console.error("Firebase saqlash xatosi:", err);
+        if (badgeEl) badgeEl.textContent = "Bulut: xato ⚠️";
+      }
+    };
+
+    window.cloudLoad();
+  </script>
+
+  <script>
+    const DEFAULT_DB = {
+      codes: ["OQUVCHI2026"],
+      lessons: [
+        {
+          title: "1-dars: Present Simple (Oddiy hozirgi zamon)",
+          text: "Present Simple odatiy harakatlar, kundalik tartib va umumiy haqiqatlarni ifodalash uchun ishlatiladi.",
+          note: "Izoh: 3-shaxs birlikda (he, she, it) fe'l oxiriga -s yoki -es qo'shiladi."
+        }
+      ],
+      quizzes: [
+        {
+          question: "To'g'ri variantni tanlang: She ___ to school every day.",
+          options: ["go", "goes", "going", "gone"],
+          correctIndex: 1,
+          explanation: "'She' 3-shaxs birlik bo'lgani uchun 'go' fe'liga '-es' qo'shilib, 'goes' bo'ladi."
+        },
+        {
+          question: "They ___ football every Sunday.",
+          options: ["plays", "playing", "play", "played"],
+          correctIndex: 2,
+          explanation: "'They' ko'plik shaklida bo'lgani uchun fe'lga -s qo'shilmaydi."
+        }
+      ],
+      exercises: [
+        { prompt: "Bo'sh joyni to'ldiring: I ___ (study) English every morning.", answer: "study" }
+      ],
+      vocab: [
+        { word: "Habit", translation: "Odat", example: "Reading is a good habit." },
+        { word: "Improve", translation: "Yaxshilamoq", example: "Practice helps you improve." },
+        { word: "Daily", translation: "Kundalik", example: "My daily routine starts at 7 AM." }
+      ],
+      results: []
+    };
+
+    window.DEFAULT_DB = DEFAULT_DB;
+
+    function loadDB() {
+      const saved = localStorage.getItem("edu_platform_db_v1");
+      if (saved) return Object.assign({}, DEFAULT_DB, JSON.parse(saved));
+      localStorage.setItem("edu_platform_db_v1", JSON.stringify(DEFAULT_DB));
+      return JSON.parse(JSON.stringify(DEFAULT_DB));
+    }
+
+    function saveDB() {
+      localStorage.setItem("edu_platform_db_v1", JSON.stringify(window.db));
+      if (window.cloudSave) {
+        window.cloudSave();
+      }
+    }
+
+    window.db = loadDB();
+    let currentUser = null;
+    let quizActive = false;
+    let quizViolations = 0;
+    let quizAnswers = {};
+
+    async function handleLogin() {
+      const name = document.getElementById("login-name").value.trim() || "Mehmon";
+      const code = document.getElementById("login-code").value.trim().toUpperCase();
+      const err = document.getElementById("login-error");
+      const btn = document.getElementById("login-btn");
+
+      btn.disabled = true;
+      btn.textContent = "Yuklanmoqda...";
+
+      if (window.cloudLoad) {
+        await window.cloudLoad();
+      }
+
+      btn.disabled = false;
+      btn.textContent = "Kirish";
+
+      if (code === "ADMIN2026") {
+        currentUser = { name, code, isAdmin: true };
+      } else if (window.db.codes.includes(code)) {
+        currentUser = { name, code, isAdmin: false };
+      } else {
+        err.textContent = "Kirish kodi noto'g'ri! Qayta urinib ko'ring.";
+        err.classList.remove("hidden");
+        return;
+      }
+
+      err.classList.add("hidden");
+      document.getElementById("login-screen").classList.add("hidden");
+      document.getElementById("app-screen").classList.remove("hidden");
+      document.getElementById("user-badge").textContent =
+        `${currentUser.name} (${currentUser.isAdmin ? "Admin" : "O'quvchi"} • Kod: ${currentUser.code})`;
+
+      document.getElementById("admin-tab-btn").classList.toggle("hidden", !currentUser.isAdmin);
+      showTab(currentUser.isAdmin ? "admin" : "lessons");
+    }
+
+    function handleLogout() {
+      if (quizActive) {
+        alert("Test jarayonida chiqish mumkin emas! Avval testni yakunlang.");
+        return;
+      }
+      currentUser = null;
+      document.getElementById("app-screen").classList.add("hidden");
+      document.getElementById("login-screen").classList.remove("hidden");
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (quizActive && document.hidden) {
+        quizViolations++;
+        document.getElementById("cheat-banner").classList.remove("hidden");
+      }
+    });
+
+    function showTab(tab) {
+      if (quizActive && tab !== "quiz") {
+        quizViolations++;
+        document.getElementById("cheat-banner").classList.remove("hidden");
+        alert("Test paytida boshqa bo'limga o'tish taqiqlanadi!");
+        return;
+      }
+
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        if (btn.id === "admin-tab-btn") {
+          btn.className = `${currentUser?.isAdmin ? "" : "hidden"} tab-btn px-4 py-2 rounded-lg text-sm font-medium ${btn.dataset.tab === tab ? "bg-emerald-600" : "bg-emerald-900/60 hover:bg-emerald-800"}`;
+        } else {
+          btn.className = `tab-btn px-4 py-2 rounded-lg text-sm font-medium ${btn.dataset.tab === tab ? "bg-blue-600" : "bg-slate-800 hover:bg-slate-700"}`;
+        }
+      });
+
+      const el = document.getElementById("content");
+      if (tab === "lessons") renderLessons(el);
+      if (tab === "quiz") renderQuiz(el);
+      if (tab === "exercises") renderExercises(el);
+      if (tab === "vocab") renderVocab(el);
+      if (tab === "admin") renderAdmin(el);
+    }
+
+    function renderLessons(el) {
+      el.innerHTML = `<h2 class="text-xl font-bold mb-4">Darslar va Izohlar</h2>` +
+        (window.db.lessons.length ? window.db.lessons.map(l => `
+          <div class="mb-4 p-4 rounded-xl bg-slate-800/70 border border-slate-700">
+            <h3 class="font-semibold text-lg mb-2 text-white">${l.title}</h3>
+            <p class="text-slate-300 leading-relaxed mb-3 whitespace-pre-line">${l.text}</p>
+            ${l.note ? `<div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-sm whitespace-pre-line">${l.note}</div>` : ""}
+          </div>
+        `).join("") : `<p class="text-slate-400">Hali darslar qo'shilmagan.</p>`);
+    }
+
+    function renderQuiz(el) {
+      if (!quizActive) {
+        el.innerHTML = `
+          <h2 class="text-xl font-bold mb-2">Testlar (${window.db.quizzes.length} ta savol)</h2>
+          <p class="text-slate-400 text-sm mb-6">Test boshlanganda to'liq ekran rejimi yoqiladi va boshqa bo'limlarga o'tish bloklanadi.</p>
+          <button onclick="startQuiz()" class="px-6 py-3 rounded-lg bg-blue-600 hover:bg-blue-500 font-semibold" ${window.db.quizzes.length ? "" : "disabled"}>
+            Testni boshlash
+          </button>
+          <div id="quiz-summary" class="mt-6"></div>
+        `;
+        return;
+      }
+
+      el.innerHTML = `
+        <div class="flex justify-between items-center mb-4">
+          <h2 class="text-xl font-bold">Test jarayoni</h2>
+          <span class="text-xs px-2.5 py-1 rounded bg-red-500/20 text-red-300 border border-red-500/30">
+            Qoidabuzarlik: ${quizViolations}
+          </span>
+        </div>
+        <div class="space-y-5">
+          ${window.db.quizzes.map((q, qi) => `
+            <div class="p-4 rounded-xl bg-slate-800/70 border border-slate-700">
+              <div class="font-semibold mb-3">${qi + 1}. ${q.question}</div>
+              <div class="space-y-2">
+                ${q.options.map((opt, oi) => `
+                  <label class="flex items-center gap-2 p-2.5 rounded-lg bg-slate-900 hover:bg-slate-700/60 cursor-pointer">
+                    <input type="radio" name="q${qi}" value="${oi}" onchange="quizAnswers[${qi}]=${oi}" ${quizAnswers[qi] === oi ? "checked" : ""} />
+                    <span>${opt}</span>
+                  </label>
+                `).join("")}
+              </div>
+            </div>
+          `).join("")}
+        </div>
+        <button onclick="finishQuiz()" class="mt-6 px-6 py-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-semibold">
+          Testni yakunlash
+        </button>
+      `;
+    }
+
+    function startQuiz() {
+      if (!window.db.quizzes.length) return;
+      quizActive = true;
+      quizViolations = 0;
+      quizAnswers = {};
+      document.getElementById("cheat-banner").classList.add("hidden");
+      if (document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+      renderQuiz(document.getElementById("content"));
+    }
+
+    function finishQuiz() {
+      let score = 0;
+      window.db.quizzes.forEach((q, qi) => {
+        if (quizAnswers[qi] === q.correctIndex) score++;
+      });
+
+      quizActive = false;
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+
+      window.db.results.unshift({
+        name: currentUser.name,
+        code: currentUser.code,
+        score,
+        total: window.db.quizzes.length,
+        violations: quizViolations,
+        date: new Date().toLocaleString("uz-UZ")
+      });
+      saveDB();
+
+      const el = document.getElementById("content");
+      renderQuiz(el);
+      document.getElementById("quiz-summary").innerHTML = `
+        <div class="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200">
+          <div class="font-bold text-lg mb-1">Natija: ${score} / ${window.db.quizzes.length}</div>
+          <div class="text-sm">Qoidabuzarlik soni: ${quizViolations}</div>
+        </div>
+      `;
+    }
+
+    function renderExercises(el) {
+      el.innerHTML = `<h2 class="text-xl font-bold mb-4">Mashqlar</h2>` +
+        (window.db.exercises.length ? window.db.exercises.map((ex, i) => `
+          <div class="mb-4 p-4 rounded-xl bg-slate-800/70 border border-slate-700">
+            <div class="font-medium mb-3">${ex.prompt}</div>
+            <div class="flex gap-2">
+              <input id="ex-in-${i}" type="text" placeholder="Javobingiz..." class="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700" />
+              <button onclick="checkEx(${i})" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium">Tekshirish</button>
+            </div>
+            <div id="ex-res-${i}" class="mt-2 text-sm"></div>
+          </div>
+        `).join("") : `<p class="text-slate-400">Hali mashqlar qo'shilmagan.</p>`);
+    }
+
+    function checkEx(i) {
+      const val = document.getElementById(`ex-in-${i}`).value.trim().toLowerCase();
+      const ans = window.db.exercises[i].answer.trim().toLowerCase();
+      const res = document.getElementById(`ex-res-${i}`);
+      if (val === ans) {
+        res.innerHTML = `<span class="text-emerald-400">✅ To'g'ri!</span>`;
+      } else {
+        res.innerHTML = `<span class="text-red-400">❌ Xato. To'g'ri javob: ${window.db.exercises[i].answer}</span>`;
+      }
+    }
+
+    function renderVocab(el) {
+      el.innerHTML = `<h2 class="text-xl font-bold mb-4">Lug'atlar</h2>
+        ${window.db.vocab.length ? `<div class="grid gap-3 sm:grid-cols-2">
+          ${window.db.vocab.map(v => `
+            <div class="p-4 rounded-xl bg-slate-800/70 border border-slate-700">
+              <div class="font-bold text-blue-400 text-lg">${v.word}</div>
+              <div class="text-white text-sm mb-1">${v.translation}</div>
+              <div class="text-xs text-slate-400 italic">"${v.example || ""}"</div>
+            </div>
+          `).join("")}
+        </div>` : `<p class="text-slate-400">Hali lug'atlar qo'shilmagan.</p>`}`;
+    }
+
+    function renderAdmin(el) {
+      el.innerHTML = `
+        <h2 class="text-xl font-bold mb-5 text-emerald-400">Admin Panel</h2>
+
+        <div class="mb-6">
+          <h3 class="font-semibold mb-2">O'quvchilar natijalari</h3>
+          <div class="overflow-x-auto rounded-lg border border-slate-700">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-slate-800 text-slate-300">
+                <tr><th class="p-2.5">Ism</th><th class="p-2.5">Kod</th><th class="p-2.5">Natija</th><th class="p-2.5">Chiqib ketish</th><th class="p-2.5">Vaqt</th></tr>
+              </thead>
+              <tbody>
+                ${window.db.results.length ? window.db.results.map(r => `
+                  <tr class="border-t border-slate-800">
+                    <td class="p-2.5">${r.name}</td>
+                    <td class="p-2.5">${r.code}</td>
+                    <td class="p-2.5 font-semibold text-emerald-400">${r.score}/${r.total}</td>
+                    <td class="p-2.5 ${r.violations > 0 ? "text-red-400" : "text-slate-400"}">${r.violations}</td>
+                    <td class="p-2.5 text-xs text-slate-400">${r.date}</td>
+                  </tr>
+                `).join("") : `<tr><td colspan="5" class="p-3 text-center text-slate-500">Hali natijalar yo'q</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="mb-6 p-4 rounded-xl bg-slate-800/60 border border-slate-700">
+          <h3 class="font-semibold mb-2">Kirish kodlari</h3>
+          <div class="flex flex-wrap gap-2 mb-3">
+            ${window.db.codes.map((c, i) => `
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-900 border border-slate-600 text-xs">
+                ${c}
+                <button onclick="deleteCode(${i})" class="text-red-400 hover:text-red-300 font-bold" title="O'chirish">&times;</button>
+              </span>
+            `).join("")}
+          </div>
+          <div class="flex gap-2">
+            <input id="new-code" placeholder="Yangi kod (masalan: ALI2026)" class="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+            <button onclick="addCode()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium">Qo'shish</button>
+          </div>
+        </div>
+
+        <div class="mb-6 p-4 rounded-xl bg-slate-800/60 border border-slate-700 space-y-2.5">
+          <h3 class="font-semibold">Yangi dars qo'shish</h3>
+          <input id="l-title" placeholder="Dars sarlavhasi (masalan: 2-dars: Past Simple)" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+          <textarea id="l-text" rows="3" placeholder="Dars matni..." class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm"></textarea>
+          <input id="l-note" placeholder="Izoh yoki eslatma (ixtiyoriy)" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+          <button onclick="addLesson()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-medium">Darsni saqlash</button>
+        </div>
+
+        <div class="mb-6 p-4 rounded-xl bg-slate-800/60 border border-slate-700 space-y-2.5">
+          <h3 class="font-semibold">Yangi test qo'shish</h3>
+          <input id="q-text" placeholder="Savol matni" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input id="q-o0" placeholder="1-variant (A)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+            <input id="q-o1" placeholder="2-variant (B)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+            <input id="q-o2" placeholder="3-variant (C)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+            <input id="q-o3" placeholder="4-variant (D)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+          </div>
+          <div class="flex flex-wrap gap-2 items-center">
+            <select id="q-correct" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm">
+              <option value="0">To'g'ri: A</option>
+              <option value="1">To'g'ri: B</option>
+              <option value="2">To'g'ri: C</option>
+              <option value="3">To'g'ri: D</option>
+            </select>
+            <input id="q-exp" placeholder="Izoh (ixtiyoriy)" class="flex-1 min-w-[180px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+            <button onclick="addQuiz()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-medium">Testni saqlash</button>
+          </div>
+        </div>
+
+        <div class="mb-6 p-4 rounded-xl bg-slate-800/60 border border-slate-700 space-y-2.5">
+          <h3 class="font-semibold">Yangi mashq qo'shish</h3>
+          <input id="ex-prompt" placeholder="Mashq topshirig'i (masalan: She ___ (work) here.)" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+          <div class="flex gap-2">
+            <input id="ex-answer" placeholder="To'g'ri javob (masalan: works)" class="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+            <button onclick="addExercise()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-medium">Mashqni saqlash</button>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-800/60 border border-slate-700 space-y-2.5">
+          <h3 class="font-semibold">Yangi lug'at qo'shish</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input id="v-word" placeholder="So'z (masalan: Achieve)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+            <input id="v-trans" placeholder="Tarjimasi (masalan: Erishmoq)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+          </div>
+          <div class="flex gap-2">
+            <input id="v-ex" placeholder="Misol gap (ixtiyoriy)" class="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+            <button onclick="addVocab()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-medium">Lug'atni saqlash</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function addCode() {
+      const val = document.getElementById("new-code").value.trim().toUpperCase();
+      if (val && !window.db.codes.includes(val)) {
+        window.db.codes.push(val);
+        saveDB();
+        renderAdmin(document.getElementById("content"));
+      }
+    }
+
+    function deleteCode(index) {
+      window.db.codes.splice(index, 1);
+      saveDB();
+      renderAdmin(document.getElementById("content"));
+    }
+
+    function addLesson() {
+      const title = document.getElementById("l-title").value.trim();
+      const text = document.getElementById("l-text").value.trim();
+      const note = document.getElementById("l-note").value.trim();
+      if (!title || !text) {
+        alert("Dars sarlavhasi va matnini kiriting!");
+        return;
+      }
+      window.db.lessons.push({ title, text, note });
+      saveDB();
+      alert("Dars qo'shildi!");
+      renderAdmin(document.getElementById("content"));
+    }
+
+    function addQuiz() {
+      const question = document.getElementById("q-text").value.trim();
+      const options = [
+        document.getElementById("q-o0").value.trim(),
+        document.getElementById("q-o1").value.trim(),
+        document.getElementById("q-o2").value.trim(),
+        document.getElementById("q-o3").value.trim()
+      ];
+      if (!question || options.some(o => !o)) {
+        alert("Savol va barcha 4 ta variantni to'ldiring!");
+        return;
+      }
+      window.db.quizzes.push({
+        question,
+        options,
+        correctIndex: parseInt(document.getElementById("q-correct").value, 10),
+        explanation: document.getElementById("q-exp").value.trim()
+      });
+      saveDB();
+      alert("Test qo'shildi!");
+      renderAdmin(document.getElementById("content"));
+    }
+
+    function addExercise() {
+      const prompt = document.getElementById("ex-prompt").value.trim();
+      const answer = document.getElementById("ex-answer").value.trim();
+      if (!prompt || !answer) {
+        alert("Mashq topshirig'i va to'g'ri javobni kiriting!");
+        return;
+      }
+      window.db.exercises.push({ prompt, answer });
+      saveDB();
+      alert("Mashq qo'shildi!");
+      renderAdmin(document.getElementById("content"));
+    }
+
+    function addVocab() {
+      const word = document.getElementById("v-word").value.trim();
+      const translation = document.getElementById("v-trans").value.trim();
+      const example = document.getElementById("v-ex").value.trim();
+      if (!word || !translation) {
+        alert("So'z va tarjimasini kiriting!");
+        return;
+      }
+      window.db.vocab.push({ word, translation, example });
+      saveDB();
+      alert("Lug'at qo'shildi!");
+      renderAdmin(document.getElementById("content"));
+    }
+  </script>
+</body>
+</html>
