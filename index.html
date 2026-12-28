@@ -69,6 +69,7 @@
   <!-- Firebase Firestore ulanishi -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -84,6 +85,17 @@
     const app = initializeApp(firebaseConfig);
     const firestore = getFirestore(app);
     const dbRef = doc(firestore, "platform", "main_data");
+    const auth = getAuth(app);
+
+    window.adminLogin = async function (email, password) {
+   try {
+    await signInWithEmailAndPassword(auth, email, password);
+    return true;
+   } catch (err) {
+    console.error("Kirish xatosi:", err.code);
+    return false;
+    }
+  };
 
     window.cloudLoad = async function () {
       const statusEl = document.getElementById("sync-status");
