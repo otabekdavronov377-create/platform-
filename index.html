@@ -85,7 +85,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, addDoc, deleteDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyARV6WFC2Z97aw4FCPqbuq9ooLNeraM-Z4",
@@ -133,6 +133,7 @@
       listResults: () => list("results"),
       deleteResult: id => deleteDoc(doc(fs, "results", id)),
       addPage: p => addDoc(collection(fs, "pages"), p),
+      updatePage: (id, p) => updateDoc(doc(fs, "pages", id), p),
       listPages: () => list("pages"),
       deletePage: id => deleteDoc(doc(fs, "pages", id))
     };
@@ -402,12 +403,57 @@
     }
     function renderFlashcardsView(container) {
       const w = vocabState.words[vocabState.index];
-      container.innerHTML = `<div class="flex justify-between items-center mb-4"><div class="text-sm font-semibold text-blue-400">${vocabState.unitName} (${vocabState.index + 1}/${vocabState.words.length})</div><button onclick="vocabState=null; renderVocab(document.getElementById('content'))" class="px-3 py-1 rounded bg-slate-800 text-xs">Unitlar</button></div><div class="p-5 rounded-2xl bg-slate-800/80 border border-slate-700 space-y-3"><div class="flex items-center justify-between gap-2"><span class="text-3xl font-bold text-white">${w.word}</span><button onclick="speakWord('${w.word.replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg bg-blue-600 text-xs font-semibold">🔊 Eshitish</button></div><div class="text-lg font-semibold text-emerald-400">${w.translation}</div>${w.example ? `<p class="text-sm italic text-slate-300 border-l-2 border-blue-500 pl-3">"${w.example}"</p>` : ""}<div class="flex justify-between pt-2"><button onclick="vocabState.index=Math.max(0,vocabState.index-1); renderVocab(document.getElementById('content'))" class="px-4 py-2 rounded-lg bg-slate-700 text-sm">Oldingi</button><button onclick="if(vocabState.index+1<vocabState.words.length){vocabState.index++; renderVocab(document.getElementById('content'));}else{vocabState.mode='quiz'; vocabState.index=0; renderVocab(document.getElementById('content'));}" class="px-4 py-2 rounded-lg bg-emerald-600 text-sm font-semibold">Keyingi →</button></div></div>`;
+      container.innerHTML = `
+        <div class="flex justify-between items-center mb-4"><div class="text-sm font-semibold text-blue-400">${vocabState.unitName} (${vocabState.index + 1}/${vocabState.words.length})</div><button onclick="vocabState=null; renderVocab(document.getElementById('content'))" class="px-3 py-1 rounded bg-slate-800 text-xs">Unitlar</button></div>
+        <div class="p-5 rounded-2xl bg-slate-800/80 border border-slate-700 space-y-3">
+          ${w.imageUrl ? `<img src="${w.imageUrl}" alt="${w.word}" class="w-full max-h-52 object-cover rounded-xl border border-slate-700" />` : ""}
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 flex-wrap"><span class="text-3xl font-bold text-white">${w.word}</span><span class="px-2 py-0.5 rounded bg-slate-700 text-xs">${w.pos}</span><span class="px-2 py-0.5 rounded bg-slate-900 text-xs text-slate-300">${w.register}</span></div>
+            <button onclick="speakWord('${w.word.replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg bg-blue-600 text-xs font-semibold">🔊 Eshitish</button>
+          </div>
+          ${w.definition ? `<p class="text-sm text-slate-200">${w.definition}</p>` : ""}
+          <div class="text-lg font-semibold text-emerald-400">${w.translation}</div>
+          ${w.example ? `<p class="text-sm italic text-slate-300 border-l-2 border-blue-500 pl-3">"${w.example}"</p>` : ""}
+          <div class="text-xs text-slate-300 space-y-1 pt-2 border-t border-slate-700">
+            <div><b>Sinonim:</b> ${w.synonyms.join(", ") || "—"}</div>
+            <div><b>Antonim:</b> ${w.antonyms.join(", ") || "—"}</div>
+            <div><b>Birikma:</b> ${w.collocations.join(" • ") || "—"}</div>
+          </div>
+          ${w.tip ? `<div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs">💡 ${w.tip}</div>` : ""}
+          <div class="flex justify-between pt-2">
+            <button onclick="vocabState.index=Math.max(0,vocabState.index-1); renderVocab(document.getElementById('content'))" class="px-4 py-2 rounded-lg bg-slate-700 text-sm">Oldingi</button>
+            <button onclick="if(vocabState.index+1<vocabState.words.length){vocabState.index++; renderVocab(document.getElementById('content'));}else{vocabState.mode='quiz'; vocabState.index=0; renderVocab(document.getElementById('content'));}" class="px-4 py-2 rounded-lg bg-emerald-600 text-sm font-semibold">Keyingi →</button>
+          </div>
+        </div>`;
     }
     function renderVocabQuizView(container) {
       const words = vocabState.words, w = words[vocabState.index];
       const options = Array.from(new Set([w.translation, ...words.filter(x => x.id !== w.id).map(x => x.translation).slice(0, 3), "Boshqa ma'no"])).slice(0, 4);
-      container.innerHTML = `<div class="flex justify-between items-center mb-4"><div class="text-sm font-semibold text-emerald-400">${vocabState.unitName} — Test (${vocabState.index + 1}/${words.length})</div><button onclick="vocabState=null; renderVocab(document.getElementById('content'))" class="px-3 py-1 rounded bg-slate-800 text-xs">Chiqish</button></div><div class="p-5 rounded-2xl bg-slate-800/80 border border-slate-700 space-y-3"><div class="text-xl font-bold text-white">${w.word}</div><div class="grid gap-2">${options.map(opt => `<button onclick="checkVocabAnswer('${encodeURIComponent(opt)}','${encodeURIComponent(w.translation)}','${encodeURIComponent(w.word)}')" class="text-left px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-sm">${opt}</button>`).join("")}</div>${vocabState.feedback ? `<div class="p-3 rounded-lg text-sm ${vocabState.feedback.ok ? "bg-emerald-500/15 text-emerald-200" : "bg-red-500/15 text-red-200"}">${vocabState.feedback.msg}</div>` : ""}<button onclick="nextVocabQuiz()" class="px-4 py-2 rounded-lg bg-blue-600 text-xs font-semibold">Keyingi</button></div>`;
+      container.innerHTML = `
+        <div class="flex justify-between items-center mb-4"><div class="text-sm font-semibold text-emerald-400">${vocabState.unitName} — Test (${vocabState.index + 1}/${words.length})</div><button onclick="vocabState=null; renderVocab(document.getElementById('content'))" class="px-3 py-1 rounded bg-slate-800 text-xs">Chiqish</button></div>
+        <div class="p-5 rounded-2xl bg-slate-800/80 border border-slate-700 space-y-3">
+          <div class="text-xl font-bold text-white">${w.word} <button onclick="speakWord('${w.word.replace(/'/g, "\\'")}')" class="ml-2 px-2 py-1 rounded bg-slate-700 text-xs">🔊</button></div>
+          <div class="grid gap-2">${options.map(opt => `<button onclick="checkVocabAnswer('${encodeURIComponent(opt)}','${encodeURIComponent(w.translation)}','${encodeURIComponent(w.word)}')" class="text-left px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-sm">${opt}</button>`).join("")}</div>
+          ${vocabState.feedback ? `<div class="p-3 rounded-lg text-sm ${vocabState.feedback.ok ? "bg-emerald-500/15 text-emerald-200" : "bg-red-500/15 text-red-200"}">${vocabState.feedback.msg}</div>` : ""}
+          ${vocabState.aiText ? `<div class="p-3 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-100 text-xs whitespace-pre-line">${vocabState.aiText}</div>` : ""}
+          <div class="flex flex-wrap gap-2 pt-2">
+            <button onclick="askAiWhyWrong()" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold">🤖 AI: Nega xato?</button>
+            <button onclick="nextVocabQuiz()" class="px-4 py-2 rounded-lg bg-blue-600 text-xs font-semibold">Keyingi</button>
+          </div>
+        </div>`;
+    }
+    async function askAiWhyWrong() {
+      const w = vocabState.words[vocabState.index];
+      if (!AI_PROXY_URL) {
+        vocabState.aiText = `💡 "${w.word}" (${w.pos}): ${w.translation}. Misol: "${w.example || ""}".`;
+        renderVocab(document.getElementById("content")); return;
+      }
+      vocabState.aiText = "AI tahlil qilmoqda..."; renderVocab(document.getElementById("content"));
+      try {
+        const res = await fetch(AI_PROXY_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ word: w.word, translation: w.translation, example: w.example }) });
+        const data = await res.json(); vocabState.aiText = data.reply || "Javob qaytmadi.";
+      } catch { vocabState.aiText = "AI ulanishida xato."; }
+      renderVocab(document.getElementById("content"));
     }
     function checkVocabAnswer(encOpt, encCorrect, encWord) {
       const opt = decodeURIComponent(encOpt), correct = decodeURIComponent(encCorrect), word = decodeURIComponent(encWord);
@@ -417,7 +463,7 @@
       renderVocab(document.getElementById("content"));
     }
     function nextVocabQuiz() {
-      vocabState.feedback = null;
+      vocabState.feedback = null; vocabState.aiText = "";
       if (vocabState.index + 1 < vocabState.words.length) { vocabState.index++; renderVocab(document.getElementById("content")); return; }
       const percent = vocabState.total ? Math.round((vocabState.score / vocabState.total) * 100) : 0;
       const progress = getUnitProgress(), prev = progress[vocabState.unitName] || { bestPercent: 0, xp: 0 };
@@ -483,6 +529,7 @@
           <textarea id="l-text" rows="4" placeholder="Dars matni yoki HTML kodi..." class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm"></textarea>
           <input id="l-note" placeholder="Izoh" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
           <button onclick="addLesson()" class="px-4 py-2 rounded-lg bg-blue-600 text-sm">Darsni saqlash</button>
+          ${window.db.lessons.map((l, i) => `<div class="flex justify-between p-2 rounded bg-slate-900 text-sm"><span>${i + 1}. ${l.title}</span><button onclick="deleteLesson(${i})" class="px-2 py-1 rounded bg-red-600/80 text-xs">O'chirish</button></div>`).join("")}
         </div>
         <div class="mb-6 p-4 rounded-xl bg-slate-800/60 border border-slate-700 space-y-2.5">
           <h3 class="font-semibold">Yangi test qo'shish</h3>
@@ -498,18 +545,23 @@
             <input id="q-exp" placeholder="Izoh" class="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
             <button onclick="addQuiz()" class="px-4 py-2 rounded-lg bg-blue-600 text-sm">Saqlash</button>
           </div>
+          ${window.db.quizzes.map((q, i) => `<div class="flex justify-between p-2 rounded bg-slate-900 text-sm"><span>${i + 1}. ${q.question}</span><button onclick="deleteQuiz(${i})" class="px-2 py-1 rounded bg-red-600/80 text-xs">O'chirish</button></div>`).join("")}
         </div>
         <div class="mb-6 p-4 rounded-xl bg-slate-800/60 border border-slate-700 space-y-2.5">
           <h3 class="font-semibold">Yangi mashq qo'shish</h3>
           <input id="ex-prompt" placeholder="Mashq" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
           <div class="flex gap-2"><input id="ex-answer" placeholder="Javob" class="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" /><button onclick="addExercise()" class="px-4 py-2 rounded-lg bg-blue-600 text-sm">Saqlash</button></div>
+          ${window.db.exercises.map((ex, i) => `<div class="flex justify-between p-2 rounded bg-slate-900 text-sm"><span>${i + 1}. ${ex.prompt}</span><button onclick="deleteExercise(${i})" class="px-2 py-1 rounded bg-red-600/80 text-xs">O'chirish</button></div>`).join("")}
         </div>
         <div class="p-4 rounded-xl bg-slate-800/60 border border-slate-700 space-y-2.5">
           <h3 class="font-semibold">Yangi lug'at qo'shish</h3>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><input id="v-unit" placeholder="Unit" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" /><input id="v-pos" placeholder="Nutq qismi" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" /></div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2"><input id="v-unit" placeholder="Unit" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" /><input id="v-pos" placeholder="Nutq qismi" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" /><input id="v-reg" placeholder="Registr" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" /></div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><input id="v-word" placeholder="So'z" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" /><input id="v-trans" placeholder="Tarjimasi" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" /></div>
+          <input id="v-def" placeholder="Ta'rif" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+          <input id="v-img" placeholder="Rasm URL" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
           <textarea id="v-ex" rows="2" placeholder="Misol gaplar" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm"></textarea>
           <button onclick="addVocab()" class="px-4 py-2 rounded-lg bg-blue-600 text-sm">Lug'atni saqlash</button>
+          ${window.db.vocab.map((v, i) => `<div class="flex justify-between p-2 rounded bg-slate-900 text-sm"><span><b>${v.word}</b> — ${v.translation}</span><button onclick="deleteVocab(${i})" class="px-2 py-1 rounded bg-red-600/80 text-xs">O'chirish</button></div>`).join("")}
         </div>`;
     }
 
@@ -526,23 +578,29 @@
       if (!title || !text) return alert("Sarlavha va matn kiriting!");
       window.db.lessons.push({ title, text, note, isHtml: uploadedLessonIsHtml }); uploadedLessonIsHtml = false; saveDB(); renderAdmin(document.getElementById("content"));
     }
+    function deleteLesson(i) { window.db.lessons.splice(i, 1); saveDB(); renderAdmin(document.getElementById("content")); }
     function addQuiz() {
       const question = document.getElementById("q-text").value.trim(), options = [0,1,2,3].map(i => document.getElementById(`q-o${i}`).value.trim());
       if (!question || options.some(o => !o)) return alert("Savol va 4 variantni kiriting!");
       window.db.quizzes.push({ question, options, correctIndex: +document.getElementById("q-correct").value, explanation: document.getElementById("q-exp").value.trim() }); saveDB(); renderAdmin(document.getElementById("content"));
     }
+    function deleteQuiz(i) { window.db.quizzes.splice(i, 1); saveDB(); renderAdmin(document.getElementById("content")); }
     function addExercise() {
       const prompt = document.getElementById("ex-prompt").value.trim(), answer = document.getElementById("ex-answer").value.trim();
       if (!prompt || !answer) return alert("Mashq va javob kiriting!");
       window.db.exercises.push({ prompt, answer }); saveDB(); renderAdmin(document.getElementById("content"));
     }
+    function deleteExercise(i) { window.db.exercises.splice(i, 1); saveDB(); renderAdmin(document.getElementById("content")); }
     function addVocab() {
       const unit = (document.getElementById("v-unit")?.value || "Unit 1").trim(), pos = (document.getElementById("v-pos")?.value || "word").trim();
-      const word = document.getElementById("v-word").value.trim(), translation = document.getElementById("v-trans").value.trim();
+      const register = (document.getElementById("v-reg")?.value || "neutral").trim(), definition = (document.getElementById("v-def")?.value || "").trim();
+      const imageUrl = (document.getElementById("v-img")?.value || "").trim(), word = document.getElementById("v-word").value.trim(), translation = document.getElementById("v-trans").value.trim();
       const examples = (document.getElementById("v-ex").value || "").split("\n").map(s => s.trim()).filter(Boolean);
       if (!word || !translation) return alert("So'z va tarjimasini kiriting!");
-      window.db.vocab.push({ id: "w_" + Date.now(), unit, pos, word, translation, example: examples[0] || "", examples }); saveDB(); renderAdmin(document.getElementById("content"));
+      window.db.vocab.push({ id: "w_" + Date.now(), unit, pos, register, definition, imageUrl, word, translation, example: examples[0] || "", examples, synonyms: [], antonyms: [], collocations: [] });
+      saveDB(); renderAdmin(document.getElementById("content"));
     }
+    function deleteVocab(i) { window.db.vocab.splice(i, 1); saveDB(); renderAdmin(document.getElementById("content")); }
     function exportResultsCsv() {
       const rows = [["O'rin", "Ism", "Kod", "Natija", "Jami", "Chiqib ketish", "Vaqt"]];
       window.cloudResults.forEach((r, i) => rows.push([i + 1, r.name, r.code, r.score, r.total, r.violations ?? 0, r.date || ""]));
@@ -606,19 +664,37 @@
     }
 
     function bridge() {
+      try { window.localStorage.length; } catch (e) {}
       const send = (type, score, total) => parent.postMessage({ type, score, total }, "*");
       window.EDU = { submit: (score, total) => send("EDU_TEST_RESULT", score, total) };
+      const re = /(?:natija\w*|ball\w*|score|result|to['‘’ʻ]g['‘’ʻ]ri\w*|correct)[^\d\n]{0,25}(\d+)\s*(?:\/|out of|of)\s*(\d+)/i;
+      let touched = false;
+      const scan = t => { const m = String(t).match(re); if (m && touched) send("EDU_DETECTED", +m[1], +m[2]); };
+      const oldAlert = window.alert.bind(window);
+      window.alert = msg => { scan(msg); oldAlert(msg); };
+      document.addEventListener("click", () => { touched = true; }, true);
     }
     function withBridge(html) { const tag = "<script>(" + bridge.toString() + ")()<\/script>"; return html.includes("<head") ? html.replace(/<head[^>]*>/i, m => m + tag) : tag + html; }
-    const allPages = () => [...pages];
+    const allPages = () => [...pages, ...(window.db.htmlTests || []).map((t, i) => ({ id: "legacy_" + i, section: "quiz", title: t.title, html: t.html }))];
     async function loadPages() { try { pages = (await window.cloud.listPages()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); } catch (e) { console.error("HTML yuklanmadi:", e.code); } }
     function pageCards(section) { return allPages().filter(p => p.section === section).map(p => `<button onclick="openPage('${p.id}')" class="flex w-full items-center gap-3 text-left mt-3 p-4 rounded-xl bg-slate-800 border border-slate-700"><span class="text-2xl">${SECTIONS[section][0]}</span><span class="flex-1 font-semibold">${esc(p.title)}</span><span class="text-indigo-300">Boshlash →</span></button>`).join(""); }
     window.openPage = function (id) {
       const p = allPages().find(x => x.id === id); if (!p) return;
-      viewer = { ...p, saved: false };
+      viewer = { ...p, saved: false, detected: null };
       content().innerHTML = `<div class="flex justify-between mb-3"><h2 class="text-xl font-bold">${esc(p.title)}</h2><button onclick="viewer=null;showTab('${p.section}')" class="px-3 py-1 rounded bg-slate-700 text-sm">Yopish</button></div><iframe id="ht-frame" sandbox="allow-scripts allow-forms allow-modals" class="w-full h-[75vh] rounded-xl bg-white"></iframe>`;
       document.getElementById("ht-frame").srcdoc = withBridge(p.html);
     };
+    window.addEventListener("message", e => {
+      const frame = document.getElementById("ht-frame");
+      if (!viewer || !frame || e.source !== frame.contentWindow) return;
+      const type = e.data?.type, score = Number(e.data?.score), total = Number(e.data?.total);
+      if (viewer.section === "lessons" || !(total > 0 && score >= 0 && score <= total)) return;
+      if (type === "EDU_TEST_RESULT" && !viewer.saved) {
+        viewer.saved = true;
+        submitResult({ name: currentUser.name, code: currentUser.code, score, total, violations: 0, title: viewer.title, date: new Date().toLocaleString("uz-UZ") });
+      }
+      if (type === "EDU_DETECTED" && !viewer.saved) viewer.detected = { score, total };
+    });
 
     const base = { renderLessons, renderQuiz, renderExercises, renderVocab, renderAdmin, showTab };
     renderLessons = el => { base.renderLessons(el); el.insertAdjacentHTML("beforeend", pageCards("lessons")); };
@@ -798,8 +874,13 @@
           const res = await fetch("/api/grade", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ audio: await toBase64Wav(a.blob, a.talk), question: `${a.part}: ${a.q}` }) });
           const d = await res.json(); if (!res.ok) throw new Error(d.error);
           a.level = d.level; a.transcript = d.transcript; a.improved = d.improved;
-          out.innerHTML = `<div class="text-lg font-bold text-amber-300">Daraja: ${h(d.level)}</div><p><b>Siz aytdingiz:</b> ${h(d.transcript)}</p><p><b>Yaxshilangan variant:</b> ${h(d.improved)}</p><p><b>Maslahat:</b> ${h(d.advice)}</p>`;
-        } catch (e) { out.innerHTML = `Xato: ${h(e.message)}`; }
+          out.innerHTML = `<div class="text-lg font-bold text-amber-300">Daraja: ${h(d.level)}</div><p><b>Siz aytdingiz:</b> ${h(d.transcript)}</p>` +
+            (d.mistakes || []).map(m => `<p><s>${h(m.said)}</s> → <b class="text-emerald-300">${h(m.better)}</b>: ${h(m.why)}</p>`).join("") +
+            `<p><b>Yaxshilangan variant:</b> ${h(d.improved)}</p><p><b>Ravonlik:</b> ${h(d.fluency)}</p><p><b>Talaffuz:</b> ${h(d.pronunciation)}</p><p><b>Maslahat:</b> ${h(d.advice)}</p>`;
+        } catch (e) {
+          out.innerHTML = `Xato: ${h(e.message)} <button class="underline">Qayta urinish</button>`;
+          out.querySelector("button").onclick = async () => { await grade(i); finish(); };
+        }
       }
       answers.forEach((a, i) => { $("sp-send-" + i).onclick = async () => { await save({ type: "speaking", name: user.name, code: user.code, test: set.title, part: a.part, q: a.q, audio: await blobToDataUrl(a.blob), level: a.level || "", text: a.transcript || "" }); a.submitted = true; alert(`${a.part} yuborildi ✅`); }; });
       function finish() {
@@ -812,14 +893,18 @@
 
     function write(set, groups, isFullMock) {
       stopAll(); const my = run, user = currentUser, task = { "11": set.w11, "12": set.w12, "2": set.w2 };
-      const all = groups.flatMap(g => g.parts), texts = {}; let index = 0, end = 0;
+      const all = groups.flatMap(g => g.parts), texts = {};
+      const draft = "edu_wmock_" + set.id + "_" + user.code + "_" + user.name;
+      let index = 0, end = 0;
+      try { const old = JSON.parse(localStorage.getItem(draft)); if (old && old.all === all.join()) { index = old.index; end = old.end; Object.assign(texts, old.texts); } } catch {}
+      const keep = () => localStorage.setItem(draft, JSON.stringify({ all: all.join(), index, end, texts }));
       const count = t => (t.trim().match(/\S+/g) || []).length; setBusy(true);
       function show() {
-        const g = groups[index], last = index === groups.length - 1; if (!end) end = Date.now() + g.min * 60000;
+        const g = groups[index], last = index === groups.length - 1; if (!end) end = Date.now() + g.min * 60000; keep();
         $("content").innerHTML = `<div class="flex justify-between items-center mb-3"><b>${h(set.title)} — ${h(g.name)}</b><span id="w-time" class="text-2xl font-bold text-amber-300"></span></div>` +
           g.parts.map(k => `<div class="${box}"><b>${NAMES[k]}</b><p class="whitespace-pre-line">${h(task[k])}</p><textarea id="wa-${k}" rows="${k === "2" ? 14 : 8}" maxlength="4000" spellcheck="false" class="${input}">${h(texts[k] || "")}</textarea><div id="wc-${k}" class="text-xs text-slate-400">${count(texts[k] || "")} so'z</div></div>`).join("") +
           `<button id="w-end" class="px-4 py-2 rounded-lg bg-emerald-600 font-semibold">${last ? "Topshirish" : "Shu qismni topshirib, keyingisiga o'tish"}</button>`;
-        g.parts.forEach(k => $("wa-" + k).oninput = e => { texts[k] = e.target.value; $("wc-" + k).textContent = count(texts[k]) + " so'z"; });
+        g.parts.forEach(k => $("wa-" + k).oninput = e => { texts[k] = e.target.value; $("wc-" + k).textContent = count(texts[k]) + " so'z"; keep(); });
         $("w-end").onclick = () => confirm("Topshirasizmi? Bu qismga qaytib bo'lmaydi.") && next();
         clearInterval(clock);
         const tick = () => { const left = Math.max(0, Math.ceil((end - Date.now()) / 1000)); $("w-time").textContent = `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`; if (!left) next(); };
@@ -827,7 +912,7 @@
       }
       function next() { clearInterval(clock); if (my !== run) return; if (index < groups.length - 1) { index++; end = 0; show(); } else submit(); }
       async function submit() {
-        setBusy(false); if (isFullMock && !user.isAdmin) markCompleted("writing", set.id);
+        localStorage.removeItem(draft); setBusy(false); if (isFullMock && !user.isAdmin) markCompleted("writing", set.id);
         $("content").innerHTML = `<h2 class="text-xl font-bold mb-3">Topshirildi ✅</h2>` + all.map(k => `<div class="${box}"><b>${NAMES[k]}</b><p class="whitespace-pre-line text-sm">${h(texts[k] || "(javob yozilmagan)")}</p><div id="wr-${k}" class="text-sm space-y-2">Navbatda...</div></div>`).join("");
         const levels = [];
         for (const k of all) {
@@ -838,7 +923,12 @@
               const res = await fetch("/api/write", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic: task[k], text }) });
               const d = await res.json(); if (!res.ok) throw new Error(d.error);
               level = d.level || ""; levels.push(level);
-              out.innerHTML = `<div class="font-bold text-amber-300">Daraja: ${h(level)}</div><p class="whitespace-pre-line"><b>Yaxshilangan variant:</b> ${h(d.improved)}</p><p><b>Maslahat:</b> ${h(d.advice)}</p>`;
+              out.innerHTML = `<div class="font-bold text-amber-300">Daraja: ${h(level)}</div>` +
+                (d.mistakes || []).map(m => `<p><s>${h(m.said)}</s> → <b class="text-emerald-300">${h(m.better)}</b>: ${h(m.why)}</p>`).join("") +
+                `<p class="whitespace-pre-line"><b>Yaxshilangan variant:</b> ${h(d.improved)}</p>` +
+                `<h4 class="font-bold text-blue-300">📘 Grammatika</h4>` + (d.grammar || []).map(g => `<p><b>${h(g.rule)}</b>: ${h(g.explanation)}<br><i>${h(g.example)}</i></p>`).join("") +
+                `<h4 class="font-bold text-emerald-300">📚 Lug'at</h4>` + (d.vocabulary || []).map(v => `<p><b>${h(v.word)}</b>: ${h(v.meaning)}<br><i>${h(v.example)}</i></p>`).join("") +
+                `<p><b>Maslahat:</b> ${h(d.advice)}</p>`;
             } catch (e) { out.textContent = "Xato: " + e.message; }
           } else out.textContent = "";
           if (!user.isAdmin) await save({ type: "writing", name: user.name, code: user.code, test: set.title, part: NAMES[k], q: task[k], text, level });
@@ -992,6 +1082,7 @@
       };
       reset.onclick = async () => { try { await removeOld(tracks); await loadPages(); renderAdmin(content()); } catch (e) { alert("Bajarilmadi: " + e.code); } };
     };
+    window.eduMusic = () => ({ state: ctx?.state, on, custom: custom.length, playing: !!file && !file.paused });
   })();
   </script>
 
