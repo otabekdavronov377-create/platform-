@@ -757,7 +757,17 @@
     function markCompleted(kind, setId) { const list = new Set(getUnlocked()); list.add(`${kind}:${setId}`); localStorage.setItem(unlockKey(), JSON.stringify([...list])); }
     function isTopicUnlocked(kind, list, idx) { return currentUser?.isAdmin || idx === 0 || getUnlocked().includes(`${kind}:${list[idx - 1].id}`); }
 
-    async function save(data) { const { f, fs } = await db(); await f.addDoc(f.collection(fs, "answers"), { ...data, date: new Date().toLocaleString("uz-UZ"), createdAt: Date.now() }); }
+    async function save(data) {
+      try {
+        const { f, fs } = await db();
+        await f.addDoc(f.collection(fs, "answers"), { ...data, date: new Date().toLocaleString("uz-UZ"), createdAt: Date.now() });
+        return true;
+      } catch (e) {
+        console.error("Answers saqlanmadi:", e);
+        alert("Javob bulutga saqlanmadi: " + (e.code || e.message));
+        return false;
+      }
+    }
     function stopAll() { run++; if (busy) setBusy(false); clearInterval(clock); if (recorder?.state === "recording") recorder.stop(); stream?.getTracks().forEach(t => t.stop()); }
 
     const oldShow = showTab, oldAdmin = renderAdmin;
@@ -846,7 +856,12 @@
         recorder.stop(); await stopped;
         const blob = new Blob(chunks, { type: recorder.mimeType });
         const item = { ...step, blob, submitted: false }; answers.push(item);
-        if (!user.isAdmin) { await save({ type: "speaking", name: user.name, code: user.code, test: set.title, part: step.part, q: step.q, audio: await blobToDataUrl(blob) }); item.submitted = true; }
+        if (!user.isAdmin) {
+          const dataUrl = await blobToDataUrl(blob);
+          const payload = { type: "speaking", name: user.name, code: user.code, test: set.title, part: step.part, q: step.q };
+          if (dataUrl.length < 900000) payload.audio = dataUrl;
+          item.submitted = await save(payload);
+        }
       }
       stream.getTracks().forEach(t => t.stop()); setBusy(false);
       if (isFullMock && !user.isAdmin) markCompleted("speaking", set.id);
@@ -882,7 +897,15 @@
           out.querySelector("button").onclick = async () => { await grade(i); finish(); };
         }
       }
-      answers.forEach((a, i) => { $("sp-send-" + i).onclick = async () => { await save({ type: "speaking", name: user.name, code: user.code, test: set.title, part: a.part, q: a.q, audio: await blobToDataUrl(a.blob), level: a.level || "", text: a.transcript || "" }); a.submitted = true; alert(`${a.part} yuborildi ✅`); }; });
+      answers.forEach((a, i) => {
+        $("sp-send-" + i).onclick = async () => {
+          const dataUrl = await blobToDataUrl(a.blob);
+          const payload = { type: "speaking", name: user.name, code: user.code, test: set.title, part: a.part, q: a.q, level: a.level || "", text: a.transcript || "" };
+          if (dataUrl.length < 900000) payload.audio = dataUrl;
+          a.submitted = await save(payload);
+          if (a.submitted) alert(`${a.part} yuborildi ✅`);
+        };
+      });
       function finish() {
         if (sent || my !== run || user.isAdmin || typeof submitResult !== "function") return; sent = true;
         const levels = answers.map(a => a.level).filter(Boolean);
@@ -955,13 +978,37 @@
         <div class="${box}"><h3 class="font-semibold">🎧 Topshirilgan Speaking va Writing ishlar</h3><button id="a-load" class="px-4 py-2 rounded-lg bg-emerald-600 text-sm">Yuklash</button><div id="a-list"></div></div>`);
       $("t-save").onclick = async () => { const v = id => $(id).value.trim(); const t = { section: "writingTest", title: v("t-title"), code: v("t-code").toUpperCase(), w11: v("t-11"), w12: v("t-12"), w2: v("t-2"), createdAt: Date.now() }; if (!t.title || !(t.w11 || t.w12 || t.w2)) return alert("Nom va kamida bitta part kerak!"); const { f, fs } = await db(); await f.addDoc(f.collection(fs, "pages"), t); alert("Saqlandi ✅"); };
       $("s-save").onclick = async () => { const lines = id => $(id).value.split("\n").map(x => x.trim()).filter(Boolean); const t = { section: "speakingTest", title: $("s-title").value.trim(), code: $("s-code").value.trim().toUpperCase(), p11: lines("s-11"), p12: lines("s-12"), p2: $("s-2").value.trim(), p3: $("s-3").value.trim(), createdAt: Date.now() }; if (!t.title || !(t.p11.length || t.p12.length || t.p2 || t.p3)) return alert("Nom va kamida bitta part kerak!"); Object.assign(t, { img12: await images("s-img12"), img2: await images("s-img2"), img3: await images("s-img3") }); const { f, fs } = await db(); await f.addDoc(f.collection(fs, "pages"), t); alert("Saqlandi ✅"); };
-      $("a-load").onclick = async () => {
-        const list = $("a-list"); list.textContent = "Yuklanmoqda...";
-        const { f, fs } = await db(); const snap = await f.getDocs(f.collection(fs, "answers"));
-        const items = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-        list.innerHTML = items.map(a => `<div class="py-3 border-t border-slate-700 text-sm space-y-1"><div class="flex flex-wrap justify-between gap-2"><b>${h(a.name)}</b> (${h(a.code)}) · ${h(a.test)} · <span class="text-blue-300">${h(a.part)}</span> · ${h(a.date)} ${a.level ? `<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-xs font-bold">${h(a.level)}</span>` : ""} <button data-x="${h(a.id)}" class="text-red-400 text-xs">O'chirish</button></div>${a.q ? `<p class="text-slate-400 whitespace-pre-line">Savol: ${h(a.q)}</p>` : ""}${a.text ? `<div class="p-3 rounded-lg bg-slate-900 border border-slate-700 whitespace-pre-line text-slate-100"><b>Yozgan matni:</b>\n${h(a.text)}</div>` : ""}${/^data:(audio|video)\//.test(a.audio) ? `<audio controls class="w-full" src="${h(a.audio)}"></audio>` : ""}</div>`).join("") || "Hali ish yo'q.";
-        list.querySelectorAll("[data-x]").forEach(b => b.onclick = async () => { await f.deleteDoc(f.doc(fs, "answers", b.dataset.x)); b.closest("div.py-3").remove(); });
+      const loadAnswers = async () => {
+        const list = $("a-list"); if (!list) return;
+        list.innerHTML = `<p class="text-slate-400 text-xs mt-2">Yuklanmoqda...</p>`;
+        try {
+          const { f, fs } = await db();
+          const snap = await f.getDocs(f.collection(fs, "answers"));
+          const items = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          list.innerHTML = items.map(a => `
+            <div class="py-3 border-t border-slate-700 text-sm space-y-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <b class="text-white">${h(a.name || "Noma'lum")}</b>
+                  <span class="text-xs text-slate-400">(${h(a.code || "—")})</span>
+                  · <span class="text-emerald-300 font-medium">${h((a.type || "").toUpperCase())}</span>
+                  · ${h(a.test || "Test")} · <span class="text-blue-300">${h(a.part || "")}</span>
+                  · <span class="text-xs text-slate-400">${h(a.date || "")}</span>
+                  ${a.level ? `<span class="ml-1 px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-xs font-bold">${h(a.level)}</span>` : ""}
+                </div>
+                <button data-x="${h(a.id)}" class="text-red-400 hover:underline text-xs">O'chirish</button>
+              </div>
+              ${a.q ? `<p class="text-slate-400 text-xs whitespace-pre-line">Savol: ${h(a.q)}</p>` : ""}
+              ${a.text ? `<div class="p-3 rounded-lg bg-slate-900 border border-slate-700 whitespace-pre-line text-slate-100"><b>Yozgan matni:</b>\n${h(a.text)}</div>` : ""}
+              ${/^data:(audio|video)\//.test(a.audio || "") ? `<audio controls class="w-full" src="${h(a.audio)}"></audio>` : (a.type === "speaking" ? `<p class="text-xs text-amber-300">Audio saqlanmagan (1 MB limit).</p>` : "")}
+            </div>`).join("") || `<p class="text-slate-400 text-xs mt-2">Hali ish yo'q.</p>`;
+          list.querySelectorAll("[data-x]").forEach(b => b.onclick = async () => { await f.deleteDoc(f.doc(fs, "answers", b.dataset.x)); b.closest("div.py-3").remove(); });
+        } catch (e) {
+          list.innerHTML = `<p class="text-red-400 text-xs mt-2">Yuklanmadi: ${h(e.code || e.message || e)}</p>`;
+        }
       };
+      $("a-load").onclick = loadAnswers;
+      loadAnswers();
     };
   })();
   </script>
