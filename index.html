@@ -1268,5 +1268,82 @@
     };
   })();
   </script>
+<!-- BARCHA O'QUVCHILAR UCHUN UMUMIY E'LON / XABAR -->
+<script>
+(function () {
+  const escHtml = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+  // E'lon bannerini navigatsiya tepasiga qo'shish
+  const nav = document.getElementById("main-nav");
+  const banner = document.createElement("div");
+  banner.id = "global-announcement";
+  banner.className = "hidden mb-4 p-4 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-100 text-sm shadow-lg";
+  nav.parentNode.insertBefore(banner, nav);
+
+  function renderAnnouncement() {
+    const ann = window.db?.announcement;
+    if (!ann || !ann.text) {
+      banner.classList.add("hidden");
+      return;
+    }
+    banner.innerHTML = `
+      <div class="flex items-start gap-2.5">
+        <span class="text-lg leading-none">📢</span>
+        <div class="flex-1">
+          <div class="font-bold text-amber-300 text-xs uppercase tracking-wide mb-1">O'qituvchidan xabar</div>
+          <div class="whitespace-pre-line leading-relaxed">${escHtml(ann.text)}</div>
+          ${ann.date ? `<div class="text-xs text-amber-200/70 mt-1.5">${escHtml(ann.date)}</div>` : ""}
+        </div>
+      </div>
+    `;
+    banner.classList.remove("hidden");
+  }
+
+  // Admin panelga xabar yozish va o'chirish oynasini qo'shish
+  const prevAdmin = renderAdmin;
+  renderAdmin = el => {
+    prevAdmin(el);
+    const current = window.db?.announcement?.text || "";
+    el.insertAdjacentHTML("afterbegin", `
+      <div class="mb-6 p-4 rounded-xl bg-amber-500/10 border border-amber-500/40 space-y-2.5">
+        <h3 class="font-semibold text-amber-300">📢 Barcha o'quvchilarga xabar (E'lon)</h3>
+        <textarea id="ann-text" rows="3" placeholder="Hamma o'quvchiga ko'rinadigan xabar yozing..."
+          class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm">${escHtml(current)}</textarea>
+        <div class="flex flex-wrap gap-2">
+          <button id="ann-save" class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-sm font-semibold">Xabarni e'lon qilish</button>
+          <button id="ann-clear" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-red-600/80 text-sm">Xabarni o'chirish</button>
+        </div>
+      </div>
+    `);
+
+    document.getElementById("ann-save").onclick = () => {
+      const text = document.getElementById("ann-text").value.trim();
+      if (!text) return alert("Avval xabar matnini yozing!");
+      window.db.announcement = { text, date: new Date().toLocaleString("uz-UZ") };
+      saveDB();
+      renderAnnouncement();
+      alert("Xabar barcha o'quvchilarga e'lon qilindi ✅");
+    };
+
+    document.getElementById("ann-clear").onclick = () => {
+      window.db.announcement = { text: "", date: "" };
+      saveDB();
+      renderAnnouncement();
+      document.getElementById("ann-text").value = "";
+      alert("Xabar o'chirildi.");
+    };
+  };
+
+  // Har safar bo'lim almashganda ham e'lonni yangilab turish
+  const prevShow = showTab;
+  showTab = tab => {
+    prevShow(tab);
+    renderAnnouncement();
+  };
+
+  // Kirishda darhol ko'rsatish
+  renderAnnouncement();
+})();
+</script>
 </body>
 </html>
