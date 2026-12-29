@@ -26,13 +26,17 @@
   }
   let clock = null;
   const NAMES = { "11": "Part 1.1", "12": "Part 1.2", "2": "Part 2", "3": "Part 3" };
-  const WMIN = { "11": 10, "12": 20, "2": 30 };
+  // Writing: Part 1 (1.1 + 1.2) = 30 daqiqa, Part 2 = 30 daqiqa
+  const WGROUPS = [{ name: "Part 1 (1.1 va 1.2)", parts: ["11", "12"], min: 30 }, { name: "Part 2", parts: ["2"], min: 30 }];
+  let busy = false;
+  const setBusy = on => { busy = on; quizActive = on; };
   async function save(data) {
     const { f, fs } = await db();
     await f.addDoc(f.collection(fs, "answers"), { ...data, date: new Date().toLocaleString("uz-UZ"), createdAt: Date.now() });
   }
   function stopAll() {
     run++;
+    if (busy) setBusy(false);
     clearInterval(clock);
     if (recorder?.state === "recording") recorder.stop();
     stream?.getTracks().forEach(t => t.stop());
@@ -40,6 +44,7 @@
 
   const oldShow = showTab, oldAdmin = renderAdmin;
   showTab = tab => {
+    if (busy) { quizViolations++; return alert("Test paytida boshqa bo'limga o'tib bo'lmaydi!"); }
     stopAll();
     oldShow(tab);
     if (tab === "speaking" && !quizActive) menu("speaking");
@@ -64,29 +69,49 @@
     const has = writing ? { "11": set.w11, "12": set.w12, "2": set.w2 }
       : { "11": set.p11?.length, "12": set.p12?.length, "2": set.p2, "3": set.p3 };
     const parts = Object.keys(has).filter(k => has[k]);
+    const groups = WGROUPS.map(g => ({ ...g, parts: g.parts.filter(k => parts.includes(k)) })).filter(g => g.parts.length);
+    const options = [["all", "To'liq mock"], ...(writing ? groups.map((g, i) => [String(i), `${g.name} · ${g.min} daqiqa`]) : parts.map(k => [k, NAMES[k]]))];
     $("content").innerHTML = `<h2 class="text-xl font-bold mb-3">${h(set.title)}</h2>`
-      + [["all", "To'liq mock"], ...parts.map(k => [k, NAMES[k]])].map(([k, n]) => `<button data-p="${k}" class="block w-full p-3 mb-2 rounded-xl bg-blue-600">${n}</button>`).join("");
+      + options.map(([k, n]) => `<button data-p="${k}" class="block w-full p-3 mb-2 rounded-xl bg-blue-600">${n}</button>`).join("");
     $("content").querySelectorAll("[data-p]").forEach(b => b.onclick = () => {
-      const chosen = b.dataset.p === "all" ? parts : [b.dataset.p];
-      writing ? write(set, chosen) : start(set, chosen);
+      const p = b.dataset.p;
+      quizViolations = 0;
+      if (writing) write(set, p === "all" ? groups : [groups[p]]);
+      else start(set, p === "all" ? parts : [p]);
     });
   }
 
   function steps(s) {
     const list = [];
-    (s.p11 || []).forEach((q, i) => list.push({ part: `Part 1.1 (${i + 1})`, q, prep: 5, talk: 30 }));
-    (s.p12 || []).forEach((q, i) => list.push({ part: `Part 1.2 (${i + 1})`, q, prep: 10, talk: i ? 30 : 45, images: s.img12 }));
-    if (s.p2) list.push({ part: "Part 2", q: s.p2, prep: 60, talk: 120, images: s.img2 });
-    if (s.p3) list.push({ part: "Part 3", q: s.p3, prep: 60, talk: 120, images: s.img3 });
+    (s.p11 || []).forEach((q, i) => list.push({ key: "11", part: `Part 1.1 (${i + 1})`, q, prep: 5, talk: 30 }));
+    (s.p12 || []).forEach((q, i) => list.push({ key: "12", part: `Part 1.2 (${i + 1})`, q, prep: 10, talk: i ? 30 : 45, images: s.img12 }));
+    if (s.p2) list.push({ key: "2", part: "Part 2", q: s.p2, prep: 60, talk: 120, images: s.img2 });
+    if (s.p3) list.push({ key: "3", part: "Part 3", q: s.p3, prep: 60, talk: 120, images: s.img3 });
     return list;
   }
 
+  // Soniyalar soat bo'yicha hisoblanadi (sekinlashib qolmaydi)
   async function countdown(label, seconds, my, stop) {
-    for (let t = seconds; t > 0; t--) {
-      if (my !== run || stop?.()) return;
-      $("sp-time").textContent = `${label}: ${t} s`;
-      await sleep(1000);
+    const end = Date.now() + seconds * 1000;
+    for (;;) {
+      const left = end - Date.now();
+      if (left <= 0 || my !== run || stop?.()) return;
+      $("sp-time").textContent = `${label}: ${Math.ceil(left / 1000)} s`;
+      await sleep(Math.min(100, left));
     }
+  }
+  async function beep() {
+    try {
+      const c = new AudioContext(), o = c.createOscillator();
+      o.frequency.value = 880; o.connect(c.destination); o.start(); o.stop(c.currentTime + 0.25);
+      await sleep(350); c.close();
+    } catch (e) { console.warn(e); }
+  }
+  function upload(user, set, a) {
+    const r = new FileReader();
+    r.onload = () => save({ type: "speaking", name: user.name, code: user.code, test: set.title, part: a.part, q: a.q, audio: r.result })
+      .catch(e => alert(a.part + " o'qituvchiga yuborilmadi: " + e.code));
+    r.readAsDataURL(a.blob);
   }
 
   async function start(set, chosen) {
@@ -94,16 +119,21 @@
     const my = run;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
     catch { return alert("Mikrofonga ruxsat bering. Telegram ichida bo'lsa, Chrome yoki Safari'da oching."); }
-    const answers = [];
-    for (const step of steps(set).filter(x => chosen.includes(x.part.split(" ")[1]))) {
+    const answers = [], user = currentUser;
+    setBusy(true);
+    for (const step of steps(set).filter(x => chosen.includes(x.key))) {
       if (my !== run) return;
       $("content").innerHTML = `
         <div class="text-sm text-blue-300 font-semibold">${step.part}</div>
         <p class="text-lg whitespace-pre-line my-3">${h(step.q)}</p>
         <div class="flex flex-wrap gap-2 mb-3">${(step.images || []).map(src => `<img src="${h(src)}" class="max-h-72 rounded-xl flex-1 object-contain">`).join("")}</div>
         <div id="sp-time" class="text-3xl font-bold text-amber-300"></div>
-        <button id="sp-done" class="hidden mt-3 px-4 py-2 rounded-lg bg-slate-700 text-sm">Javobim tugadi</button>`;
+        <button id="sp-done" class="hidden mt-3 px-4 py-2 rounded-lg bg-slate-700 text-sm">Javobim tugadi</button>
+        <button id="sp-exit" class="mt-3 ml-2 px-4 py-2 rounded-lg bg-red-600/70 text-sm">Testni to'xtatish</button>`;
+      $("sp-exit").onclick = () => { if (confirm("To'xtatilsinmi?")) { stopAll(); menu("speaking"); } };
       await countdown("Tayyorlaning", step.prep, my);
+      if (my !== run) return;
+      await beep();
       if (my !== run) return;
       const chunks = [];
       let done = false;
@@ -118,8 +148,10 @@
       recorder.stop();
       await stopped;
       answers.push({ ...step, blob: new Blob(chunks, { type: recorder.mimeType }) });
+      if (!user.isAdmin) upload(user, set, answers[answers.length - 1]); // har javob darhol yuboriladi
     }
     stream.getTracks().forEach(t => t.stop());
+    setBusy(false);
     results(set, answers, my);
   }
 
@@ -153,12 +185,6 @@
     let sent = false;
     $("content").innerHTML = `<h2 class="text-xl font-bold mb-3">Natijalar</h2>` + answers.map((a, i) => `
       <div class="${box}"><b>${a.part}</b><audio controls class="w-full" src="${URL.createObjectURL(a.blob)}"></audio><div id="sp-r${i}" class="text-sm">Navbatda...</div></div>`).join("");
-    if (!user.isAdmin) answers.forEach(a => {
-      const r = new FileReader();
-      r.onload = () => save({ type: "speaking", name: user.name, code: user.code, test: set.title, part: a.part, q: a.q, audio: r.result })
-        .catch(e => alert(a.part + " o'qituvchiga yuborilmadi: " + e.code));
-      r.readAsDataURL(a.blob);
-    });
     async function grade(i) {
       const a = answers[i], out = $("sp-r" + i);
       if (!out) return;
@@ -185,7 +211,7 @@
     function finish() {
       if (sent || my !== run || user.isAdmin || answers.some(a => !a.level) || typeof submitResult !== "function") return;
       sent = true;
-      submitResult({ name: user.name, code: user.code, score: 0, total: 0, violations: 0,
+      submitResult({ name: user.name, code: user.code, score: 0, total: 0, violations: quizViolations,
         title: `Speaking ${set.title}: ${answers.map(a => a.level).join(", ")}`.slice(0, 200), date: new Date().toLocaleString("uz-UZ") });
     }
     (async () => {
@@ -194,27 +220,58 @@
     })();
   }
 
-  function write(set, chosen) {
+  function write(set, groups) {
     stopAll();
     const my = run, user = currentUser, task = { "11": set.w11, "12": set.w12, "2": set.w2 };
-    let left = chosen.reduce((n, k) => n + WMIN[k], 0) * 60, done = false;
-    $("content").innerHTML = `<div id="w-time" class="text-2xl font-bold text-amber-300 mb-3"></div>` + chosen.map(k => `
-      <div class="${box}"><b>${NAMES[k]}</b><p class="whitespace-pre-line">${h(task[k])}</p>
-      <textarea id="wa-${k}" rows="9" maxlength="4000" spellcheck="false" class="${input}"></textarea>
-      <div id="wc-${k}" class="text-xs text-slate-400">0 so'z</div><div id="wr-${k}" class="text-sm space-y-2"></div></div>`).join("")
-      + `<button id="w-end" class="px-4 py-2 rounded-lg bg-emerald-600 font-semibold">Topshirish</button>`;
-    chosen.forEach(k => $("wa-" + k).oninput = e => $("wc-" + k).textContent = (e.target.value.trim().match(/\S+/g) || []).length + " so'z");
-    async function submit() {
-      if (done || my !== run) return;
-      done = true;
+    const all = groups.flatMap(g => g.parts), texts = {};
+    const draft = "edu_wmock_" + set.id + "_" + user.code + "_" + user.name;
+    let index = 0, end = 0;
+    try {
+      const old = JSON.parse(localStorage.getItem(draft));
+      if (old && old.all === all.join()) { index = old.index; end = old.end; Object.assign(texts, old.texts); }
+    } catch (e) { console.warn(e); }
+    const keep = () => localStorage.setItem(draft, JSON.stringify({ all: all.join(), index, end, texts }));
+    const count = t => (t.trim().match(/\S+/g) || []).length;
+    setBusy(true);
+
+    function show() {
+      const g = groups[index], last = index === groups.length - 1;
+      if (!end) end = Date.now() + g.min * 60000;
+      keep();
+      $("content").innerHTML = `<div class="flex justify-between items-center mb-3"><b>${g.name}</b><span id="w-time" class="text-2xl font-bold text-amber-300"></span></div>`
+        + g.parts.map(k => `<div class="${box}"><b>${NAMES[k]}</b><p class="whitespace-pre-line">${h(task[k])}</p>
+          <textarea id="wa-${k}" rows="${k === "2" ? 14 : 8}" maxlength="4000" spellcheck="false" class="${input}">${h(texts[k] || "")}</textarea>
+          <div id="wc-${k}" class="text-xs text-slate-400">${count(texts[k] || "")} so'z</div></div>`).join("")
+        + `<button id="w-end" class="px-4 py-2 rounded-lg bg-emerald-600 font-semibold">${last ? "Topshirish" : "Part 1 ni topshirib, Part 2 ga o'tish"}</button>`;
+      g.parts.forEach(k => $("wa-" + k).oninput = e => { texts[k] = e.target.value; $("wc-" + k).textContent = count(texts[k]) + " so'z"; keep(); });
+      $("w-end").onclick = () => confirm("Topshirasizmi? Bu qismga qaytib bo'lmaydi.") && next();
       clearInterval(clock);
-      $("w-end").remove();
+      const tick = () => {
+        const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+        $("w-time").textContent = `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+        if (!left) next();
+      };
+      clock = setInterval(tick, 250);
+      tick();
+    }
+    function next() {
+      clearInterval(clock);
+      if (my !== run) return;
+      if (index < groups.length - 1) { index++; end = 0; show(); } else submit();
+    }
+    async function submit() {
+      localStorage.removeItem(draft);
+      setBusy(false);
+      $("content").innerHTML = `<h2 class="text-xl font-bold mb-3">Topshirildi ✅</h2>` + all.map(k => `
+        <div class="${box}"><b>${NAMES[k]}</b><p class="whitespace-pre-line text-sm">${h(texts[k] || "(javob yozilmagan)")}</p><div id="wr-${k}" class="text-sm space-y-2">Navbatda...</div></div>`).join("");
+      const violations = quizViolations, outs = Object.fromEntries(all.map(k => [k, $("wr-" + k)]));
+      // avval hamma javob o'qituvchiga saqlanadi, keyin AI tekshiradi
+      if (!user.isAdmin) await Promise.all(all.map(k => save({ type: "writing", name: user.name, code: user.code, test: set.title, part: NAMES[k], q: task[k], text: (texts[k] || "").trim() })
+        .catch(e => alert("O'qituvchiga yuborilmadi: " + e.code))));
       const levels = [];
-      for (const k of chosen) {
-        const text = $("wa-" + k).value.trim(), out = $("wr-" + k);
-        $("wa-" + k).readOnly = true;
-        if (!user.isAdmin) await save({ type: "writing", name: user.name, code: user.code, test: set.title, part: NAMES[k], q: task[k], text })
-          .catch(e => alert("O'qituvchiga yuborilmadi: " + e.code));
+      for (const k of all) {
+        const text = (texts[k] || "").trim(), out = outs[k];
+        if (!text) { out.textContent = ""; continue; }
         out.textContent = "AI tekshirmoqda...";
         try {
           const res = await fetch("/api/write", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic: task[k], text }) });
@@ -228,16 +285,10 @@
             <h4 class="font-bold text-emerald-300">📚 Lug'at</h4>${(d.vocabulary || []).map(v => `<p><b>${h(v.word)}</b>: ${h(v.meaning)}<br><i>${h(v.example)}</i></p>`).join("")}<p><b>Maslahat:</b> ${h(d.advice)}</p>`;
         } catch (e) { out.textContent = "Xato: " + e.message; }
       }
-      if (!user.isAdmin && typeof submitResult === "function") submitResult({ name: user.name, code: user.code, score: 0, total: 0, violations: 0,
+      if (!user.isAdmin && typeof submitResult === "function") submitResult({ name: user.name, code: user.code, score: 0, total: 0, violations,
         title: `Writing ${set.title}: ${levels.join(", ")}`.slice(0, 200), date: new Date().toLocaleString("uz-UZ") });
     }
-    const tick = () => {
-      $("w-time").textContent = `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-      if (left-- <= 0) submit();
-    };
-    tick();
-    clock = setInterval(tick, 1000);
-    $("w-end").onclick = () => confirm("Topshirasizmi?") && submit();
+    show();
   }
 
   // Rasmni kichraytirish (Firestore hujjati 1 MB dan oshmasin)
