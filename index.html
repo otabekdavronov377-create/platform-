@@ -1939,7 +1939,129 @@ showTab = tab => {
   btn.onclick = () => { on = !on; localStorage.setItem("edu_music", on ? "on" : "off"); label(); start(); update(); };
   label();
   setInterval(update, 200);
-  window.eduMusic = () => ({ synth: useSynth, state: ctx?.state, on });
+  // ---------- Admin o'zi tanlaydigan musiqa (bo'laklab saqlanadi) ----------
+  let tracks = [], custom = "";
+  function applyMusic() {
+    const newest = Math.max(0, ...tracks.map(t => t.createdAt));
+    const url = tracks.filter(t => t.createdAt === newest).sort((a, b) => a.part - b.part).map(t => t.data).join("");
+    if (url === custom) return;
+    custom = url;
+    start();
+    file.onerror = null; file.pause();
+    if (url) {
+      useSynth = false;
+      if (ctx.state === "running") ctx.suspend();
+      file.src = url;
+    } else { useSynth = false; synth(); }
+  }
+  loadPages = async () => {
+    try {
+      const all = await window.cloud.listPages();
+      tracks = all.filter(p => p.section === "music");
+      pages = all.filter(p => p.section !== "music").sort((a, b) => a.createdAt - b.createdAt);
+      applyMusic();
+    } catch (e) { console.error("Materiallar yuklanmadi:", e.code); }
+  };
+  const adminBefore = renderAdmin;
+  renderAdmin = el => {
+    adminBefore(el);
+    el.insertAdjacentHTML("afterbegin", `
+      <div class="p-4 mb-4 rounded-xl bg-amber-500/10 border border-amber-500/40 space-y-2">
+        <h3 class="font-semibold">🎵 Fon musiqasi</h3>
+        <p class="text-xs text-slate-400">Hozir: ${tracks.length ? esc(tracks[0].title) : "Jingle Bells"} · MP3, 3 MB gacha</p>
+        <input id="mu-file" type="file" accept="audio/*" class="text-sm block">
+        <button id="mu-save" class="px-4 py-2 rounded-lg bg-blue-600 text-sm">Musiqani saqlash</button>
+        <button id="mu-reset" class="px-4 py-2 rounded-lg bg-slate-700 text-sm">Jingle Bells'ga qaytarish</button>
+      </div>`);
+    const save = document.getElementById("mu-save"), reset = document.getElementById("mu-reset");
+    const removeOld = async old => { for (const t of old) await window.cloud.deletePage(t.id); };
+    save.onclick = () => {
+      const f = document.getElementById("mu-file").files[0];
+      if (!f) return alert("Avval musiqa faylini tanlang!");
+      if (f.size > 3 * 1024 * 1024) return alert("Fayl juda katta. 3 MB dan kichik MP3 tanlang.");
+      save.disabled = true; save.textContent = "Yuklanmoqda...";
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const data = reader.result, old = [...tracks], createdAt = Date.now(), size = 800000;
+        try {
+          for (let i = 0; i * size < data.length; i++)
+            await window.cloud.addPage({ section: "music", title: f.name, part: i, createdAt, data: data.slice(i * size, (i + 1) * size) });
+          await removeOld(old);
+          await loadPages(); renderAdmin(content()); alert("Musiqa saqlandi ✅");
+        } catch (e) { save.disabled = false; save.textContent = "Musiqani saqlash"; alert("Saqlanmadi: " + e.code); }
+      };
+      reader.readAsDataURL(f);
+    };
+    reset.onclick = async () => {
+      try { await removeOld(tracks); await loadPages(); renderAdmin(content()); }
+      catch (e) { alert("Bajarilmadi: " + e.code); }
+    };
+  };
+  window.eduMusic = () => ({ synth: useSynth, state: ctx?.state, on, custom: custom.length, playing: !!file && !file.paused });
+})();
+</script>
+<script>
+(function () {
+  const tabBtn = document.createElement("button");
+  tabBtn.className = "tab-btn px-4 py-2 rounded-lg bg-slate-800 text-sm font-medium";
+  tabBtn.dataset.tab = "mine";
+  tabBtn.textContent = "👤 Kabinetim";
+  tabBtn.onclick = () => showTab("mine");
+  document.querySelector('#main-nav [data-tab="home"]').after(tabBtn);
+  const card = "p-4 rounded-xl bg-slate-800/70 border border-slate-700";
+  const clean = v => String(v || "").trim().toLowerCase();
+  const percent = r => Math.round((Number(r.score) / Number(r.total)) * 100);
+
+  async function teacherComment(user) {
+    const V = "https://www.gstatic.com/firebasejs/10.12.2/";
+    const { getApp } = await import(V + "firebase-app.js");
+    const f = await import(V + "firebase-firestore.js");
+    const id = encodeURIComponent(user.code.trim().toUpperCase() + "|" + clean(user.name));
+    const snap = await f.getDoc(f.doc(f.getFirestore(getApp()), "comments", id));
+    return snap.exists() ? snap.data().text : "";
+  }
+
+  async function cabinet() {
+    const el = content(), user = currentUser;
+    el.innerHTML = `<p class="text-slate-400">Yuklanmoqda...</p>`;
+    const [results, comment] = await Promise.allSettled([window.cloud.listResults(), teacherComment(user)]);
+    if (currentTab !== "mine" || currentUser !== user) return;
+    const mine = results.status === "fulfilled"
+      ? results.value.filter(r => clean(r.name) === clean(user.name) && clean(r.code) === clean(user.code)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      : [];
+    const scored = mine.filter(r => Number(r.total) > 0);
+    const chart = scored.slice(0, 10).reverse();
+    const average = scored.length ? Math.round(scored.reduce((n, r) => n + percent(r), 0) / scored.length) : null;
+    const best = scored.length ? Math.max(...scored.map(percent)) : null;
+    const s = getStats();
+    const stat = (value, label) => `<div class="${card} text-center"><div class="text-2xl font-bold text-white">${value}</div><div class="text-xs text-slate-400">${label}</div></div>`;
+    el.innerHTML = `
+      <h2 class="text-xl font-bold mb-4">👤 ${esc(user.name)}</h2>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+        ${stat(mine.length, "topshirilgan ish")}${stat(average === null ? "—" : average + "%", "o'rtacha ball")}
+        ${stat(best === null ? "—" : best + "%", "eng yaxshi")}${stat("🔥 " + s.streak, "kun ketma-ket")}
+      </div>
+      <div class="${card} mb-4"><h3 class="font-semibold mb-1">👩‍🏫 O'qituvchi izohi</h3>
+        <p class="text-sm whitespace-pre-line">${comment.status === "rejected" ? "Izoh yuklanmadi." : esc(comment.value || "Hali izoh yo'q.")}</p></div>
+      <div class="${card} mb-4"><h3 class="font-semibold mb-3">📈 O'sish (oxirgi ${chart.length} ta ballik test)</h3>
+        ${chart.length ? `<div class="flex items-end gap-2 h-40">${chart.map(r => `
+          <div class="flex-1 flex flex-col justify-end items-center h-full" title="${esc(r.title || "Test")} · ${esc(r.date)}">
+            <span class="text-xs mb-1">${percent(r)}%</span>
+            <div class="w-full rounded-t bg-gradient-to-t from-indigo-600 to-emerald-400" style="height:${Math.max(percent(r) * 0.75, 2)}%"></div>
+          </div>`).join("")}</div>` : `<p class="text-sm text-slate-400">Birinchi testni ishlang, grafik shu yerda chiqadi.</p>`}</div>
+      <div class="${card}"><h3 class="font-semibold mb-2">🗂 Mening ishlarim</h3>
+        ${results.status === "rejected" ? `<p class="text-sm text-red-300">Natijalar yuklanmadi.</p>` : mine.map(r => `
+          <div class="flex justify-between gap-3 py-2 border-t border-slate-700 text-sm">
+            <span>${esc(r.title || "Test")}<span class="block text-xs text-slate-400">${esc(r.date)}</span></span>
+            <b class="text-emerald-400">${Number(r.total) > 0 ? Number(r.score) + "/" + Number(r.total) : "Bajarildi"}</b></div>`).join("") || `<p class="text-sm text-slate-400">Hali ish yo'q.</p>`}</div>`;
+  }
+
+  const prev = showTab;
+  showTab = tab => {
+    prev(tab);
+    tabBtn.classList.toggle("hidden", !!currentUser?.isAdmin);
+    if (tab === "mine" && !quizActive) cabinet();
+  };
 })();
 </script>
 </body>
