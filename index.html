@@ -1271,7 +1271,17 @@ async function renderResults(el) {
   try { rows = (await window.cloud.listResults()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); }
   catch (e) { if (currentTab === "results") el.innerHTML = `<p class="text-red-300">Natijalar yuklanmadi: ${esc(e.code)}</p>`; return; }
   if (currentTab !== "results" || !currentUser) return;
-  el.innerHTML = `<h2 class="text-xl font-bold mb-4">🏆 Natijalar</h2>` + (rows.length ? `
+  const board = {};
+  rows.filter(r => Number(r.total) > 0).forEach(r => {
+    const who = `${String(r.name).trim().toLowerCase()}|${r.code}`, test = String(r.title || "Test").split(":")[0];
+    board[who] ||= { name: r.name, best: {} };
+    board[who].best[test] = Math.max(board[who].best[test] || 0, Math.round(100 * r.score / r.total));
+  });
+  const top = Object.values(board).map(b => ({ name: b.name, sum: Object.values(b.best).reduce((a, c) => a + c, 0), n: Object.keys(b.best).length }))
+    .sort((a, b) => b.sum - a.sum);
+  const rating = top.length ? `<div class="mb-5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
+    <h3 class="font-bold mb-2">Reyting</h3>${top.map((t, i) => `<div class="flex justify-between py-1 text-sm"><span>${["🥇", "🥈", "🥉"][i] || i + 1 + "."} ${esc(t.name)}</span><b>${t.sum} ball · ${t.n} ta topshiriq</b></div>`).join("")}</div>` : "";
+  el.innerHTML = `<h2 class="text-xl font-bold mb-4">🏆 Natijalar</h2>` + rating + (rows.length ? `
     <div class="overflow-x-auto rounded-lg border border-slate-700"><table class="w-full text-sm text-left">
       <thead class="bg-slate-800"><tr><th class="p-2.5">Ism</th><th class="p-2.5">Test</th><th class="p-2.5">Natija</th><th class="p-2.5">Vaqt</th></tr></thead>
       <tbody>${rows.map(r => `
@@ -1317,6 +1327,8 @@ showTab = tab => {
   let clock = null;
   const NAMES = { "11": "Part 1.1", "12": "Part 1.2", "2": "Part 2", "3": "Part 3" };
   // Writing: Part 1 (1.1 + 1.2) = 30 daqiqa, Part 2 = 30 daqiqa
+  const WMIN = { "11": 10, "12": 20, "2": 30 };
+  const POINTS = { A2: 1, B1: 2, B2: 3, C1: 4, C2: 5 };
   const WGROUPS = [{ name: "Part 1 (1.1 va 1.2)", parts: ["11", "12"], min: 30 }, { name: "Part 2", parts: ["2"], min: 30 }];
   let busy = false;
   const setBusy = on => { busy = on; quizActive = on; };
@@ -1347,27 +1359,61 @@ showTab = tab => {
     const my = run;
     try { await load(); } catch (e) { el.textContent = "Yuklanmadi: " + e.code; return; }
     if (my !== run) return;
+    const list = sets.filter(x => x.section === kind + "Test").sort((a, b) => a.createdAt - b.createdAt);
+    const done = readDone();
+    let locked = false;
     el.innerHTML = `<h2 class="text-xl font-bold mb-2">${kind === "speaking" ? "🎙 Speaking" : "📝 Writing"} testlari</h2>
-      <p class="text-xs text-slate-400 mb-3">Javobingiz o'qituvchiga va Google AI'ga yuboriladi. Shaxsiy ma'lumot aytmang. Daraja taxminiy. Test tugaguncha sahifadan chiqmang.</p>`
-      + (sets.map((s, i) => s.section !== kind + "Test" ? "" : `<button data-i="${i}" class="block w-full text-left p-4 mb-2 rounded-xl bg-slate-800">${h(s.title)} →</button>`).join("") || "Hali test qo'shilmagan.");
-    el.querySelectorAll("[data-i]").forEach(b => b.onclick = () => choose(sets[b.dataset.i]));
+      <p class="text-xs text-slate-400 mb-3">Javobingiz o'qituvchiga va Google AI'ga yuboriladi. Daraja taxminiy. Keyingi mavzu oldingisi to'liq topshirilgach ochiladi.</p>`
+      + (list.map((s, i) => {
+        const ids = itemsOf(s), n = ids.filter(k => done[s.id]?.includes(k)).length, shut = locked && !currentUser.isAdmin;
+        if (n < ids.length) locked = true;
+        return `<button data-i="${i}" ${shut ? "disabled" : ""} class="block w-full text-left p-4 mb-2 rounded-xl bg-slate-800 ${shut ? "opacity-50" : ""}">${shut ? "🔒 " : ""}${h(s.title)} <span class="text-xs text-slate-400">${n}/${ids.length}</span></button>`;
+      }).join("") || "Hali test qo'shilmagan.");
+    el.querySelectorAll("[data-i]").forEach(b => b.onclick = () => askCode(list[b.dataset.i]));
+  }
+
+  const doneKey = () => "edu_done_" + currentUser.code + "_" + currentUser.name.toLowerCase();
+  function readDone() {
+    try { return JSON.parse(localStorage.getItem(doneKey())) || {}; } catch { return {}; }
+  }
+  function markDone(set, id) {
+    const d = readDone();
+    d[set.id] = [...new Set([...(d[set.id] || []), id])];
+    localStorage.setItem(doneKey(), JSON.stringify(d));
+  }
+  const itemsOf = s => s.section === "writingTest" ? ["11", "12", "2"].filter(k => s["w" + k]) : steps(s).map(x => x.part);
+
+  // prompt() Telegram ichida chiqmasligi mumkin, shuning uchun oyna sahifaning o'zida
+  function askCode(set) {
+    if (!set.code || currentUser.isAdmin) return choose(set);
+    $("content").innerHTML = `<h2 class="text-xl font-bold mb-3">${h(set.title)}</h2>
+      <input id="k-code" placeholder="Mavzu kodi" class="${input} mb-2"><button id="k-ok" class="px-4 py-2 rounded-lg bg-blue-600">Kirish</button>
+      <div id="k-err" class="text-red-400 text-sm mt-2"></div>`;
+    $("k-ok").onclick = () => $("k-code").value.trim().toUpperCase() === set.code ? choose(set) : $("k-err").textContent = "Kod noto'g'ri.";
   }
 
   function choose(set) {
-    if (set.code && prompt("Test kodini kiriting:")?.trim().toUpperCase() !== set.code) return alert("Kod noto'g'ri.");
     const writing = set.section === "writingTest";
-    const has = writing ? { "11": set.w11, "12": set.w12, "2": set.w2 }
-      : { "11": set.p11?.length, "12": set.p12?.length, "2": set.p2, "3": set.p3 };
-    const parts = Object.keys(has).filter(k => has[k]);
-    const groups = WGROUPS.map(g => ({ ...g, parts: g.parts.filter(k => parts.includes(k)) })).filter(g => g.parts.length);
-    const options = [["all", "To'liq mock"], ...(writing ? groups.map((g, i) => [String(i), `${g.name} · ${g.min} daqiqa`]) : parts.map(k => [k, NAMES[k]]))];
+    const ids = itemsOf(set);
+    let options;
+    if (writing) {
+      const groups = WGROUPS.map(g => ({ ...g, parts: g.parts.filter(k => ids.includes(k)) })).filter(g => g.parts.length);
+      options = [["To'liq mock", groups], ...ids.map(k => [`${NAMES[k]} · ${WMIN[k]} daqiqa`, [{ name: NAMES[k], parts: [k], min: WMIN[k] }]])];
+    } else {
+      const all = steps(set);
+      options = [["To'liq mock", ids]];
+      for (const key of ["11", "12", "2", "3"]) {
+        const mine = all.filter(x => x.key === key).map(x => x.part);
+        if (!mine.length) continue;
+        options.push([`${NAMES[key]} (to'liq)`, mine]);
+        if (mine.length > 1) mine.forEach(p => options.push([`— faqat ${p}`, [p]]));
+      }
+    }
     $("content").innerHTML = `<h2 class="text-xl font-bold mb-3">${h(set.title)}</h2>`
-      + options.map(([k, n]) => `<button data-p="${k}" class="block w-full p-3 mb-2 rounded-xl bg-blue-600">${n}</button>`).join("");
+      + options.map(([n], i) => `<button data-p="${i}" class="block w-full p-3 mb-2 rounded-xl ${n.startsWith("—") ? "bg-slate-700" : "bg-blue-600"}">${h(n)}</button>`).join("");
     $("content").querySelectorAll("[data-p]").forEach(b => b.onclick = () => {
-      const p = b.dataset.p;
       quizViolations = 0;
-      if (writing) write(set, p === "all" ? groups : [groups[p]]);
-      else start(set, p === "all" ? parts : [p]);
+      (writing ? write : start)(set, options[b.dataset.p][1]);
     });
   }
 
@@ -1411,7 +1457,7 @@ showTab = tab => {
     catch { return alert("Mikrofonga ruxsat bering. Telegram ichida bo'lsa, Chrome yoki Safari'da oching."); }
     const answers = [], user = currentUser;
     setBusy(true);
-    for (const step of steps(set).filter(x => chosen.includes(x.key))) {
+    for (const step of steps(set).filter(x => chosen.includes(x.part))) {
       if (my !== run) return;
       $("content").innerHTML = `
         <div class="text-sm text-blue-300 font-semibold">${step.part}</div>
@@ -1438,7 +1484,7 @@ showTab = tab => {
       recorder.stop();
       await stopped;
       answers.push({ ...step, blob: new Blob(chunks, { type: recorder.mimeType }) });
-      if (!user.isAdmin) upload(user, set, answers[answers.length - 1]); // har javob darhol yuboriladi
+      if (!user.isAdmin) { upload(user, set, answers[answers.length - 1]); markDone(set, step.part); }
     }
     stream.getTracks().forEach(t => t.stop());
     setBusy(false);
@@ -1498,11 +1544,11 @@ showTab = tab => {
         out.querySelector("button").onclick = async () => { await grade(i); finish(); };
       }
     }
-    function finish() {
-      if (sent || my !== run || user.isAdmin || answers.some(a => !a.level) || typeof submitResult !== "function") return;
+    async function finish() {
+      if (sent || my !== run || user.isAdmin || answers.some(a => !a.level)) return;
       sent = true;
-      submitResult({ name: user.name, code: user.code, score: 0, total: 0, violations: quizViolations,
-        title: `Speaking ${set.title}: ${answers.map(a => a.level).join(", ")}`.slice(0, 200), date: new Date().toLocaleString("uz-UZ") });
+      for (const a of answers) await submitResult({ name: user.name, code: user.code, score: POINTS[a.level] || 0, total: 5, violations: quizViolations,
+        title: `Speaking ${set.title} · ${a.part}: ${a.level}`.slice(0, 200), date: new Date().toLocaleString("uz-UZ") });
     }
     (async () => {
       for (let i = 0; i < answers.length && my === run; i++) await grade(i);
@@ -1558,7 +1604,7 @@ showTab = tab => {
       // avval hamma javob o'qituvchiga saqlanadi, keyin AI tekshiradi
       if (!user.isAdmin) await Promise.all(all.map(k => save({ type: "writing", name: user.name, code: user.code, test: set.title, part: NAMES[k], q: task[k], text: (texts[k] || "").trim() })
         .catch(e => alert("O'qituvchiga yuborilmadi: " + e.code))));
-      const levels = [];
+      if (!user.isAdmin) all.filter(k => (texts[k] || "").trim()).forEach(k => markDone(set, k));
       for (const k of all) {
         const text = (texts[k] || "").trim(), out = outs[k];
         if (!text) { out.textContent = ""; continue; }
@@ -1567,7 +1613,8 @@ showTab = tab => {
           const res = await fetch("/api/write", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic: task[k], text }) });
           const d = await res.json();
           if (!res.ok) throw new Error(d.error);
-          levels.push(d.level);
+          if (!user.isAdmin) await submitResult({ name: user.name, code: user.code, score: POINTS[d.level] || 0, total: 5, violations,
+            title: `Writing ${set.title} · ${NAMES[k]}: ${d.level}`.slice(0, 200), date: new Date().toLocaleString("uz-UZ") });
           out.innerHTML = `<div class="font-bold text-amber-300">Taxminiy daraja: ${h(d.level)}</div>
             ${(d.mistakes || []).map(m => `<p><s>${h(m.said)}</s> → <b class="text-emerald-300">${h(m.better)}</b>: ${h(m.why)}</p>`).join("")}
             <p class="whitespace-pre-line"><b>Yaxshilangan variant:</b> ${h(d.improved)}</p>
@@ -1575,9 +1622,6 @@ showTab = tab => {
             <h4 class="font-bold text-emerald-300">📚 Lug'at</h4>${(d.vocabulary || []).map(v => `<p><b>${h(v.word)}</b>: ${h(v.meaning)}<br><i>${h(v.example)}</i></p>`).join("")}<p><b>Maslahat:</b> ${h(d.advice)}</p>`;
         } catch (e) { out.textContent = "Xato: " + e.message; }
       }
-      if (!user.isAdmin && typeof submitResult === "function") submitResult({ name: user.name, code: user.code, score: 0, total: 0, violations,
-        title: `Writing ${set.title}: ${levels.join(", ")}`.slice(0, 200), date: new Date().toLocaleString("uz-UZ") });
-    }
     show();
   }
 
@@ -1598,15 +1642,15 @@ showTab = tab => {
     const pic = (id, label) => `<label class="block text-xs text-slate-400">${label}</label><input id="${id}" type="file" accept="image/*" multiple class="text-sm">`;
     el.insertAdjacentHTML("afterbegin", `<div class="${box}"><h3 class="font-semibold">🎙 Yangi Speaking test</h3>
       <input id="s-title" placeholder="Test nomi (Mock 1)" class="${input}">
-      <input id="s-code" placeholder="Test kodi (bo'sh bo'lsa hammaga ochiq)" class="${input}">
-      ${area("s-11", "Part 1.1: 3 ta savol, har biri alohida qatorda")}
+      <input id="s-code" placeholder="Mavzu kodi (majburiy)" class="${input}">
+      ${area("s-11", "Part 1.1: savollar, har biri alohida qatorda (1 ta ham bo'ladi)")}
       ${pic("s-img12", "Part 1.2 rasm (1 yoki 2 ta)")}
-      ${area("s-12", "Part 1.2: 3 ta savol, har biri alohida qatorda")}
+      ${area("s-12", "Part 1.2: savollar, har biri alohida qatorda")}
       ${area("s-2", "Part 2 topshirig'i")}${pic("s-img2", "Part 2 rasm (ixtiyoriy)")}
       ${area("s-3", "Part 3 topshirig'i")}${pic("s-img3", "Part 3 rasm (ixtiyoriy)")}
       <button id="s-save" class="px-4 py-2 rounded-lg bg-blue-600 text-sm">Speaking testni saqlash</button></div>
       <div class="${box}"><h3 class="font-semibold">📝 Yangi Writing test</h3>
-      <input id="t-title" placeholder="Test nomi" class="${input}"><input id="t-code" placeholder="Test kodi (ixtiyoriy)" class="${input}">
+      <input id="t-title" placeholder="Test nomi" class="${input}"><input id="t-code" placeholder="Mavzu kodi (majburiy)" class="${input}">
       ${area("t-11", "Part 1.1 topshirig'i")}${area("t-12", "Part 1.2 topshirig'i")}${area("t-2", "Part 2 topshirig'i")}
       <button id="t-save" class="px-4 py-2 rounded-lg bg-blue-600 text-sm">Writing testni saqlash</button></div>
       <div class="${box}"><h3 class="font-semibold">🎧 Topshirilgan ishlar</h3>
@@ -1614,7 +1658,7 @@ showTab = tab => {
     $("t-save").onclick = async () => {
       const v = id => $(id).value.trim();
       const t = { section: "writingTest", title: v("t-title"), code: v("t-code").toUpperCase(), w11: v("t-11"), w12: v("t-12"), w2: v("t-2"), createdAt: Date.now() };
-      if (!t.title || !(t.w11 || t.w12 || t.w2)) return alert("Nom va kamida bitta topshiriq kerak!");
+      if (!t.title || !t.code || !(t.w11 || t.w12 || t.w2)) return alert("Test nomi, kodi va kamida bitta topshiriq kerak!");
       try {
         const { f, fs } = await db();
         await f.addDoc(f.collection(fs, "pages"), t);
@@ -1643,7 +1687,8 @@ showTab = tab => {
       const lines = id => $(id).value.split("\n").map(x => x.trim()).filter(Boolean);
       const t = { section: "speakingTest", title: $("s-title").value.trim(), code: $("s-code").value.trim().toUpperCase(), p11: lines("s-11"), p12: lines("s-12"),
         p2: $("s-2").value.trim(), p3: $("s-3").value.trim(), createdAt: Date.now() };
-      if (!t.title || !(t.p11.length || t.p12.length || t.p2 || t.p3) || (t.p12.length && !$("s-img12").files.length)) return alert("Nom va kamida bitta qism kerak. Part 1.2 uchun rasm shart!");
+      if (!t.title || !t.code) return alert("Test nomi va kodini yozing!");
+      if (!(t.p11.length || t.p12.length || t.p2 || t.p3)) return alert("Kamida bitta savol yozing!");
       try {
         Object.assign(t, { img12: await images("s-img12"), img2: await images("s-img2"), img3: await images("s-img3") });
         const { f, fs } = await db();
