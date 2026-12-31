@@ -665,13 +665,24 @@
 
     function bridge() {
       try { window.localStorage.length; } catch (e) {}
-      const send = (type, score, total) => parent.postMessage({ type, score, total }, "*");
-      window.EDU = { submit: (score, total) => send("EDU_TEST_RESULT", score, total) };
-      const re = /(?:natija\w*|ball\w*|score|result|to['‘’ʻ]g['‘’ʻ]ri\w*|correct)[^\d\n]{0,25}(\d+)\s*(?:\/|out of|of)\s*(\d+)/i;
-      let touched = false;
-      const scan = t => { const m = String(t).match(re); if (m && touched) send("EDU_DETECTED", +m[1], +m[2]); };
+      let sent = false, touched = false, waiting = false, initial = "";
+      const send = (score, total) => {
+        if (sent || !(total > 0 && score >= 0 && score <= total)) return;
+        sent = true;
+        parent.postMessage({ type: "EDU_TEST_RESULT", score, total }, "*");
+      };
+      window.EDU = { submit: (score, total) => send(Number(score), Number(total)) };
+      // Sahifada yoki alert'da chiqqan "Natija: 17 / 30" kabi yozuvni topadi
+      const re = /(?:natija\w*|result|yakuniy ball)[^\d\n]{0,25}(\d+)\s*(?:\/|out of|of)\s*(\d+)/i;
+      const find = () => String(document.body?.innerText || "").match(re);
+      const scan = () => { waiting = false; const m = find(); if (m && touched && m[0] !== initial) send(+m[1], +m[2]); };
       const oldAlert = window.alert.bind(window);
-      window.alert = msg => { scan(msg); oldAlert(msg); };
+      window.alert = msg => { const m = String(msg).match(re); if (m && touched) send(+m[1], +m[2]); oldAlert(msg); };
+      document.addEventListener("DOMContentLoaded", () => {
+        initial = find()?.[0] || "";
+        new MutationObserver(() => { if (!waiting) { waiting = true; setTimeout(scan, 300); } })
+          .observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
+      });
       document.addEventListener("click", () => { touched = true; }, true);
     }
     function withBridge(html) { const tag = "<script>(" + bridge.toString() + ")()<\/script>"; return html.includes("<head") ? html.replace(/<head[^>]*>/i, m => m + tag) : tag + html; }
@@ -693,7 +704,6 @@
         viewer.saved = true;
         submitResult({ name: currentUser.name, code: currentUser.code, score, total, violations: 0, title: viewer.title, date: new Date().toLocaleString("uz-UZ") });
       }
-      if (type === "EDU_DETECTED" && !viewer.saved) viewer.detected = { score, total };
     });
 
     const base = { renderLessons, renderQuiz, renderExercises, renderVocab, renderAdmin, showTab };
